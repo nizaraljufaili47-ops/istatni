@@ -2046,8 +2046,8 @@ function renderOwnBars(){
 }
 
 /* ===== database (Supabase, or this device until keys are added) ===== */
-const SUPABASE_URL = "";   // مثال: https://xxxx.supabase.co
-const SUPABASE_KEY = "";   // المفتاح العام (anon / publishable)
+const SUPABASE_URL = "https://utulrazcpteqzmdcsqwq.supabase.co";   // مثال: https://xxxx.supabase.co
+const SUPABASE_KEY = "sb_publishable_UKrOx1w5H-r_tlnCrNt0jA_VKVmm062";   // المفتاح العام (anon / publishable)
 const DB = (()=>{
   const cloud = !!(SUPABASE_URL && SUPABASE_KEY);
   const base = SUPABASE_URL.replace(/\/$/,"") + "/rest/v1/";
