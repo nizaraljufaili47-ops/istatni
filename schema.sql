@@ -37,6 +37,9 @@ create table if not exists orders (
   rated       numeric(3,2),
   art         jsonb,
   gov         text,
+  lat         double precision,          -- موقع التوصيل على الخريطة
+  lng         double precision,
+  address     text,
   created_at  timestamptz not null default now()
 );
 
@@ -61,12 +64,35 @@ create table if not exists reviews (
   created_at  timestamptz not null default now()
 );
 
+-- 5) إيجار المعدات
+create table if not exists rentals (
+  id          bigint generated always as identity primary key,
+  no          text not null unique,      -- رقم الحجز EQ-xxxx
+  device      text not null,
+  item        text not null,
+  owner       text,
+  wil         text,
+  start_date  date not null,
+  days        int not null check (days between 1 and 30),
+  price_day   numeric(10,3) not null,
+  delivery    boolean default false,
+  total       numeric(10,3) not null,
+  deposit     numeric(10,3) default 0,   -- تأمين مسترد
+  status      text default 'booked' check (status in ('booked','cancel','done')),
+  lat         double precision,
+  lng         double precision,
+  address     text,
+  created_at  timestamptz not null default now()
+);
+
 -- صلاحيات العرض: التطبيق نموذج أولي بدون تسجيل دخول، فنسمح بالقراءة والكتابة بالمفتاح العام.
 alter table listings  enable row level security;
 alter table orders    enable row level security;
 alter table favorites enable row level security;
 alter table reviews   enable row level security;
+alter table rentals   enable row level security;
 create policy "demo all" on listings  for all to anon using (true) with check (true);
 create policy "demo all" on orders    for all to anon using (true) with check (true);
 create policy "demo all" on favorites for all to anon using (true) with check (true);
 create policy "demo all" on reviews   for all to anon using (true) with check (true);
+create policy "demo all" on rentals   for all to anon using (true) with check (true);
