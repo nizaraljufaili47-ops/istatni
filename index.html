@@ -1707,10 +1707,8 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
             <p class="note" style="margin:6px 0 0"><svg class="ic sm"><use href="#i-shield"/></svg>يتحوّل المبلغ لحسابك بعد ما يستلم المشتري ويقيّم الطلب.</p>
           </div>
           <div class="card" style="padding:0;overflow:hidden">
-            <div style="padding:12px 14px 4px;display:flex;justify-content:space-between;align-items:center"><b>طلبات جديدة</b><span class="sub" style="font-size:11.5px">من قاعدة البيانات</span></div>
+            <div style="padding:12px 14px 4px;display:flex;justify-content:space-between;align-items:center"><b>طلبات جديدة</b><span class="sub" style="font-size:11.5px">على إعلاناتك فقط</span></div>
             <div id="dbIncoming"></div>
-            <div class="notif"><span class="ib"><svg class="ic"><use href="#i-bag"/></svg></span><div style="flex:1"><b>رمان الجبل الأخضر · 8 كجم</b><span class="t">حمد السيابي، مسقط · توصيل مبرد · 20.000 ر.ع</span></div><button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-acc>اقبل</button></div>
-            <div class="notif"><span class="ib"><svg class="ic"><use href="#i-bag"/></svg></span><div style="flex:1"><b>رمان الجبل الأخضر · 3 كجم</b><span class="t">مريم الكندية، نزوى · استلام من المزرعة · 7.500 ر.ع</span></div><button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-acc>اقبل</button></div>
           </div>
           <button class="card promo" data-go="s-drivers"><span class="ib"><svg class="ic"><use href="#i-truck"/></svg></span><span style="flex:1"><b>تحتاج توصيل؟</b><span>تواصل مع مندوبين مسجلين قريبين منك</span></span></button>
           <div class="section-head"><h3>أضف إعلاناً جديداً</h3></div>
@@ -2557,12 +2555,8 @@ function codFee(){ if(payMethod!=="cod") return 0; const o=orderInfo(); return M
 $$("#payOpts .pay-opt").forEach(b=>b.onclick=()=>{ $$("#payOpts .pay-opt").forEach(x=>x.classList.remove("on")); b.classList.add("on"); payMethod=b.dataset.pay; renderCheckout(); });
 
 /* orders */
-let seq = 2611;
-const orders = [
-  {no:"IST-2604", name:"رمان الجبل الأخضر", art:["crate",FR.pom.c], qtyTxt:"10 كجم × 2.500 ر.ع", total:29.0, deliv:true, cold:true, step:3, pre:false, kind:"produce"},
-  {no:"IST-2601", name:"شتلة مانجو عماني مطعّمة", art:["pot",FR.mango.c], qtyTxt:"3 شتلة × 3.500 ر.ع", total:12.0, deliv:true, cold:false, step:3, pre:false, kind:"nursery"},
-  {no:"IST-2598", name:"ليمون عماني", art:["crate",FR.lime.c], qtyTxt:"10 كجم × 0.800 ر.ع", total:9.5, deliv:true, cold:false, step:4, pre:false, kind:"produce", rated:5}
-];
+let seq = 10000 + (Date.now() % 89000);  // order numbers unique per device, no need to read other people's orders
+const orders = [];  // only this visitor's own orders (saved per device)
 $("#payBtn").onclick = ()=>{
   const b=$("#payBtn"); b.textContent="جارٍ الدفع…"; b.disabled=true;
   setTimeout(()=>{
@@ -2578,6 +2572,7 @@ $("#payBtn").onclick = ()=>{
   }, 900);
 };
 function renderOrders(){
+  if (!orders.length){ $("#ordersBody").innerHTML = `<div class="card" style="text-align:center;padding:28px 18px"><span class="ib" style="margin:0 auto 10px;background:var(--palm-soft);color:var(--palm)">${icon("i-bag")}</span><b style="display:block;font-size:16px">ما عندك طلبات للحين</b><p class="sub" style="margin:6px 0 14px">أول ما تطلب ثمار أو تحجز نخلة، بيطلع طلبك هنا وتتابعه خطوة بخطوة.</p><button class="btn btn-primary" data-go="s-explore">تصفّح المنتجات</button></div>`; return; }
   $("#ordersBody").innerHTML = orders.map((o,i)=>{
     const steps = o.deliv ? ["تم تأكيد الطلب","البائع يجهّز الطلب","المندوب في الطريق","تم التسليم"] : ["تم تأكيد الطلب","البائع يجهّز الطلب","جاهز للاستلام","تم الاستلام"];
     if (o.pre) steps[1] = "بانتظار الموسم";
@@ -2888,7 +2883,7 @@ document.addEventListener("click", e=>{
   const d = e.target.closest("[data-cd]"); if (d){ cartDeliv=d.dataset.cd; renderCart(); return; }
   const fv = e.target.closest("[data-fav]"); if (fv){ const id=current.id; if (favs.has(id)){ favs.delete(id); dbFav(id,false); toast("انحذف من المفضلة"); } else { favs.add(id); dbFav(id,true); toast("انحفظ في المفضلة"); } fv.outerHTML = favBtnHTML(); updFavCount(); return; }
   const sl = e.target.closest("[data-seller]"); if (sl && !e.target.closest("[data-go]") && !e.target.closest("[data-dm]")){ openSeller(sl.dataset.seller || current && sellerOf(current)); return; }
-  const nt = e.target.closest("[data-nt]"); if (nt){ const n=notifs[+nt.dataset.nt]; n.read=true; updNotifDot(); if (n.open) openListing(n.open); else go(n.go); return; }
+  const nt = e.target.closest("[data-nt]"); if (nt){ const n=notifs[+nt.dataset.nt]; n.read=true; saveNotifs(); updNotifDot(); if (n.open) openListing(n.open); else go(n.go); return; }
 }, true);
 $("#cartPay").onclick = ()=>{
   const b=$("#cartPay"); b.textContent="جارٍ الدفع…"; b.disabled=true;
@@ -2914,21 +2909,19 @@ $("#cartPay").onclick = ()=>{
 };
 
 /* ===== notifications ===== */
-const notifs = [
-  {ic:"i-truck", cls:"", t:"طلبك في الطريق", s:"طلب IST-2604 (رمان الجبل الأخضر) مع المندوب مازن الشكيلي في شاحنة مبردة.", time:"قبل 12 دقيقة", go:"s-orders", read:false},
-  {ic:"i-gavel", cls:"date", t:"أحد زايد عليك", s:"مزاد رطب خنيزي 35 كجم وصل 31.000 ر.ع. باقي أقل من 6 ساعات.", time:"قبل 40 دقيقة", go:"s-auction", read:false},
-  {ic:"i-heart", cls:"date", t:"نزل سعر في مفضلتك", s:"نخلة خلاص في بركة الموز صار إيجارها 35.000 ر.ع للموسم.", time:"اليوم 9:15 ص", open:1, read:false},
-  {ic:"i-sprout", cls:"", t:"متوفر الحين", s:"مانجو عماني من صحم رجع متوفر، 75 كجم بسعر 1.200 ر.ع للكيلو.", time:"أمس", open:104, read:true},
-  {ic:"i-check", cls:"navy", t:"تم تحويل المبلغ للبائع", s:"قيّمت طلب IST-2598 (ليمون عماني) بخمس نجوم، وتحوّل المبلغ لناصر الخروصي.", time:"قبل يومين", go:"s-orders", read:true},
-];
-function pushNotif(n){ notifs.unshift({...n, time:"الآن", read:false}); updNotifDot(); }
+const NKEY = "istatni_notifs";
+const notifs = (()=>{ try { const a = JSON.parse(localStorage.getItem(NKEY)||"null"); if (Array.isArray(a)) return a; } catch(e){} return [{ic:"i-sprout", cls:"", t:"أهلاً بك في استطني", s:"هنا بتوصلك إشعاراتك أنت بس: طلباتك، حجوزاتك، ورسائلك.", at:Date.now(), go:"s-explore", read:false}]; })();
+function saveNotifs(){ try { localStorage.setItem(NKEY, JSON.stringify(notifs.slice(0,50))); } catch(e){} }
+function ago(t){ if (!t) return ""; const m=Math.round((Date.now()-t)/60000); if (m<1) return "الآن"; if (m<60) return `قبل ${m} دقيقة`; const h=Math.round(m/60); if (h<24) return `قبل ${h} ساعة`; const d=Math.round(h/24); return d===1?"أمس":`قبل ${d} أيام`; }
+function pushNotif(n){ notifs.unshift({...n, at:Date.now(), read:false}); saveNotifs(); updNotifDot(); }
 function updNotifDot(){ const u = notifs.filter(n=>!n.read).length; $$(".notif-dot").forEach(el=>el.hidden = !u); }
 function renderNotifs(){
   const u = notifs.filter(n=>!n.read).length;
   $("#notifCount").textContent = u ? `${u} غير مقروءة` : "كل الإشعارات مقروءة";
-  $("#notifList").innerHTML = notifs.map((n,i)=>`<button class="notif ${n.read?"":"unread"}" data-nt="${i}"><span class="ib ${n.cls}">${icon(n.ic)}</span><div style="flex:1;min-width:0"><b>${n.t}</b><span class="t">${n.s}</span><small>${n.time}</small></div></button>`).join("");
+  $("#notifList").innerHTML = notifs.length ? notifs.map((n,i)=>`<button class="notif ${n.read?"":"unread"}" data-nt="${i}"><span class="ib ${n.cls}">${icon(n.ic)}</span><div style="flex:1;min-width:0"><b>${n.t}</b><span class="t">${n.s}</span><small>${n.at?ago(n.at):(n.time||"")}</small></div></button>`).join("")
+    : `<p class="sub" style="padding:22px 16px;margin:0;text-align:center">ما عندك إشعارات للحين.</p>`;
 }
-$("#notifAll").onclick = ()=>{ notifs.forEach(n=>n.read=true); updNotifDot(); renderNotifs(); };
+$("#notifAll").onclick = ()=>{ notifs.forEach(n=>n.read=true); saveNotifs(); updNotifDot(); renderNotifs(); };
 
 /* ===== seller page ===== */
 const REV_POOL = [
@@ -3010,7 +3003,7 @@ let dbOk = true;
 function dbStatus(ok){ dbOk = ok; const el=$("#dbState"); if (el) el.innerHTML = !ok ? "غير متصلة · تحقق من الإنترنت" : DB.cloud ? "متصلة · Supabase" : "محلية · محفوظة على هذا الجهاز"; }
 
 /* row <-> app object */
-const orderRow = (o, l) => ({no:o.no, device:DEV, buyer:"مشتري استطني", seller: l ? sellerOf(l) : (o.seller||""), item:o.name, kind:o.kind, qty_txt:o.qtyTxt, total:+o.total.toFixed(3), delivery:!!o.deliv, cold:!!o.cold, cod:!!o.cod, step:o.step, art:o.art, gov: l ? l.gov : null, lat: o.deliv ? buyerLoc.lat : null, lng: o.deliv ? buyerLoc.lng : null, address: o.deliv ? locTxt() + ((document.getElementById('aNote')||{}).value ? ' · '+document.getElementById('aNote').value : '') : null});
+const orderRow = (o, l) => ({no:o.no, device:DEV, ...(l && l.db ? {listing_id: l.id - 100000} : {}), buyer:"مشتري استطني", seller: l ? sellerOf(l) : (o.seller||""), item:o.name, kind:o.kind, qty_txt:o.qtyTxt, total:+o.total.toFixed(3), delivery:!!o.deliv, cold:!!o.cold, cod:!!o.cod, step:o.step, art:o.art, gov: l ? l.gov : null, lat: o.deliv ? buyerLoc.lat : null, lng: o.deliv ? buyerLoc.lng : null, address: o.deliv ? locTxt() + ((document.getElementById('aNote')||{}).value ? ' · '+document.getElementById('aNote').value : '') : null});
 const rowOrder = r => ({loc: r.lat!=null ? {lat:+r.lat, lng:+r.lng, txt:(r.address||'').split(' · ')[0], note:(r.address||'').split(' · ').slice(1).join(' · ')} : null, no:r.no, name:r.item, art:r.art||["crate","#B8323A"], qtyTxt:r.qty_txt, total:+r.total, deliv:r.delivery, cold:r.cold, cod:r.cod, step:r.step, pre:false, kind:r.kind, rated:r.rated?+r.rated:undefined, seller:r.seller, db:true});
 const FRUIT_WORDS = [["رمان","pom"],["مشمش","apr"],["خوخ","peach"],["مانجو","mango"],["امبا","mango"],["ليمون","lime"],["موز","banana"],["فافاي","papaya"],["فيفاي","papaya"],["رطب","rutab"],["تمر","dates"],["نخل","rutab"],["نارجيل","coconut"],["جوز الهند","coconut"]];
 const guessFruit = s => (FRUIT_WORDS.find(([w])=>s.includes(w))||[0,"pom"])[1];
@@ -3033,26 +3026,28 @@ function refreshLists(){
 /* load everything at start */
 async function dbLoad(){
   try {
-    const [ls, os, fs, all] = await Promise.all([
-      DB.select("listings"), DB.select("orders", {device:DEV}), DB.select("favorites", {device:DEV}), DB.select("orders", null, "created_at.desc", 500)
+    const [ls, os, fs] = await Promise.all([
+      DB.select("listings"), DB.select("orders", {device:DEV}), DB.select("favorites", {device:DEV})
     ]);
+    const myIds = ls.filter(r=>r.device===DEV).map(r=>r.id).slice(0,30);
+    const onMine = (await Promise.all(myIds.map(id=>DB.select("orders", {listing_id:id}).catch(()=>[])))).flat();
+    const seen = new Set(), all = [...os, ...onMine].filter(r=>!seen.has(r.no) && seen.add(r.no)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
     ls.reverse().forEach(r=>{ if (!listings.some(l=>l.id===100000+r.id)) listings.unshift(rowListing(r)); });
     os.slice().reverse().forEach(r=>{ if (!orders.some(o=>o.no===r.no)) orders.unshift(rowOrder(r)); });
     if (fs.length || localStorage.getItem("istatni_favs_init")) { favs.clear(); fs.forEach(f=>favs.add(+f.listing_id)); }
     else { try { localStorage.setItem("istatni_favs_init","1"); } catch(e){} [...favs].forEach(id=>dbSafe(DB.insert("favorites",{device:DEV, listing_id:id}))); }
-    seq = Math.max(seq, 2611 + all.length);
     incoming = all;
     dbStatus(true); refreshLists(); renderIncoming();
   } catch(e){ console.warn("DB load:", e.message); dbStatus(false); }
 }
 
-/* seller side: real incoming orders from every device */
+/* seller side: orders on this visitor's own listings (and their own test orders) */
 let incoming = [];
 function renderIncoming(){
   const box = $("#dbIncoming"); if (!box) return;
   const list = incoming.filter(r=>r.step<4).slice(0,6);
   box.innerHTML = list.length ? list.map(r=>`<div class="notif"><span class="ib">${icon("i-bag")}</span><div style="flex:1;min-width:0"><b>${r.item}</b><span class="t">${r.qty_txt} · ${omr(+r.total)}${r.delivery?(r.cold?" · توصيل مبرد":" · توصيل"):" · استلام"}</span>${r.delivery && r.lat!=null ? `<a class="map-link" href="${gmap(r.lat,r.lng)}" target="_blank" rel="noopener">${icon("i-pin","ic sm")}${(r.address||"").split(" · ")[0]} · افتح الموقع</a>` : ""}<small>${r.no} · ${new Date(r.created_at).toLocaleString("ar-OM",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</small></div>${r.step>=3?`<span class="vbadge">مقبول</span>`:`<button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-dbacc="${r.no}">اقبل</button>`}</div>`).join("")
-    : `<p class="sub" style="padding:4px 14px 14px;margin:0">ما فيه طلبات جديدة. أي طلب ينحفظ من التطبيق بيطلع هنا.</p>`;
+    : `<p class="sub" style="padding:4px 14px 14px;margin:0">ما فيه طلبات جديدة على إعلاناتك. لما أحد يطلب من إعلاناتك بيطلع هنا، وما يشوفها غيرك.</p>`;
 }
 document.addEventListener("click", e=>{
   const b = e.target.closest("[data-dbacc]"); if (!b) return;
