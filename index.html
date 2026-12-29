@@ -1169,6 +1169,10 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
 .tag.kg{background:var(--date);color:#fff}
 .promo{display:flex;gap:12px;align-items:center;padding:14px;background:var(--navy);color:#fff;border:0;text-align:right;width:100%}
 .promo .ib{width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.12);display:grid;place-items:center;flex:none}
+.promo.insta{background:linear-gradient(120deg,#833AB4 0%,#C13584 45%,#E1306C 70%,#F77737 100%);text-decoration:none}
+.promo.insta .ib .ic{width:26px;height:26px}
+.promo.insta .go{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.18);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700;flex:none}
+.promo.insta:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 .promo b{display:block;font-size:15px}
 .promo span{font-size:12.5px;color:#C9D0DE}
 .role-grid.three{grid-template-columns:1fr 1fr 1fr}
@@ -1498,6 +1502,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
           <div class="hscroll" id="preStrip"></div>
           <button class="card promo" data-go="s-auction" style="background:var(--date)"><span class="ib"><svg class="ic"><use href="#i-gavel"/></svg></span><span style="flex:1"><b>مزاد آخر الموسم</b><span style="color:#F4E9DC" id="aucPromo">كميات متبقية بأسعار أقل · زايد الآن</span></span></button>
           <button class="card promo" data-go="s-driver-reg"><span class="ib"><svg class="ic"><use href="#i-truck"/></svg></span><span style="flex:1"><b>سائق في شركة توصيل مرخّصة؟</b><span>سجّل واستقبل طلبات التوصيل من المزارع القريبة منك</span></span></button>
+          <a class="card promo insta" href="https://www.instagram.com/istatni.om/" target="_blank" rel="noopener" aria-label="حساب استطني في انستجرام"><span class="ib"><svg class="ic"><use href="#i-insta"/></svg></span><span style="flex:1"><b>تابعنا على انستجرام</b><span dir="ltr" style="display:block;color:#FCE8F1;text-align:right">@istatni.om</span></span><span class="go">تابِع</span></a>
           <div class="section-head"><h3>مندوبون متاحون الآن</h3><button class="link" data-go="s-drivers">عرض الكل</button></div>
           <div class="hscroll" id="drvStrip"></div>
           <div class="section-head"><h3>استكشف حسب المحافظة</h3><button class="link" data-go="s-map">الخريطة</button></div>
@@ -1665,6 +1670,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
             <a class="menu-row" href="https://wa.me/96896334545" style="text-decoration:none;color:inherit"><svg class="ic"><use href="#i-chat"/></svg><span class="grow"><b style="display:block">واتساب</b><span class="sub" dir="ltr">+968 9633 4545</span></span></a>
             <a class="menu-row" href="tel:+96896334545" style="text-decoration:none;color:inherit"><svg class="ic"><use href="#i-phone"/></svg><span class="grow"><b style="display:block">اتصل بنا</b><span class="sub" dir="ltr">+968 9633 4545</span></span></a>
             <a class="menu-row" href="mailto:istatniom@gmail.com" style="text-decoration:none;color:inherit"><svg class="ic"><use href="#i-mail"/></svg><span class="grow"><b style="display:block">البريد الإلكتروني</b><span class="sub">istatniom@gmail.com</span></span></a>
+            <a class="menu-row" href="https://www.instagram.com/istatni.om/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><svg class="ic" style="color:#C13584"><use href="#i-insta"/></svg><span class="grow"><b style="display:block">انستجرام</b><span class="sub" dir="ltr">@istatni.om</span></span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></a>
           </div>
           <button class="btn btn-navy" data-go="s-orders"><svg class="ic"><use href="#i-truck"/></svg>عندي مشكلة في طلب</button>
           <div class="section-head"><h3>أسئلة شائعة</h3></div>
@@ -1735,6 +1741,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
             <button class="menu-row" data-go="s-promote"><svg class="ic"><use href="#i-star"/></svg><span class="grow">روّج إعلانك داخل التطبيق</span><span class="spons">جديد</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-drivers"><svg class="ic"><use href="#i-truck"/></svg><span class="grow">المندوبين المتاحين</span><span class="count-badge" id="drvCountMenu"></span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-orders"><svg class="ic"><use href="#i-calendar"/></svg><span class="grow">الطلبات</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
+            <a class="menu-row" href="https://www.instagram.com/istatni.om/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><svg class="ic" style="color:#C13584"><use href="#i-insta"/></svg><span class="grow"><b style="display:block">انستجرام</b><span class="sub" dir="ltr">@istatni.om</span></span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></a>
             <button class="menu-row" data-go="s-chat"><svg class="ic"><use href="#i-chat"/></svg><span class="grow">الدعم والمساعدة</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-splash"><svg class="ic"><use href="#i-out"/></svg><span class="grow">تسجيل الخروج</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
           </div>
@@ -1778,6 +1785,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
             <button class="menu-row" data-toast="العنوان المحفوظ: الخوض، مسقط"><svg class="ic"><use href="#i-pin"/></svg><span class="grow">عناويني</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-favs"><svg class="ic"><use href="#i-heart"/></svg><span class="grow">المفضلة</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <div class="menu-row" style="cursor:default"><svg class="ic"><use href="#i-shield"/></svg><span class="grow">قاعدة البيانات</span><span class="sub" id="dbState" style="font-size:12.5px">…</span></div>
+            <a class="menu-row" href="https://www.instagram.com/istatni.om/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><svg class="ic" style="color:#C13584"><use href="#i-insta"/></svg><span class="grow"><b style="display:block">انستجرام</b><span class="sub" dir="ltr">@istatni.om</span></span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></a>
             <button class="menu-row" data-go="s-chat"><svg class="ic"><use href="#i-chat"/></svg><span class="grow">الدعم والمساعدة</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-splash"><svg class="ic"><use href="#i-out"/></svg><span class="grow">تسجيل الخروج</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
           </div>
@@ -2029,7 +2037,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/></symbol>
-  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
+  <symbol id="i-insta" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="0.9" fill="currentColor" stroke="none"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></symbol>
   <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1z"/><path d="M4 7l11-3v3"/><circle cx="16" cy="13" r="1.2"/></symbol>
