@@ -28,9 +28,9 @@ function format(event: string, r: any): [string, string] {
     case "rentals":
       return ["🚜 حجز معدة", `🚜 *حجز معدة ${r.no}*\n${r.item}${r.owner ? " · " + r.owner : ""}\nمن ${r.start_date} لمدة ${r.days} ${r.days == 1 ? "يوم" : "أيام"}\nالمبلغ: ${omr(r.total)}${r.delivery ? "\nمع توصيل" + (r.address ? " إلى " + r.address : "") : ""}`];
     case "otp_request":
-      return ["📲 طلب رمز تحقق", `📲 *طلب رمز تحقق #${r.ref}*\n${r.name} · +${r.phone}${r.role ? " · " + (ROLE[r.role] ?? r.role) : ""}\nلو ما وصله الرمز تلقائياً، افتح لوحة الرموز:\n${ADMIN_URL}`];
+      return ["📲 طلب رمز تحقق", `📲 *طلب رمز تحقق #${r.ref}*\n${r.name} · +${r.phone}${r.role ? " · " + (ROLE[r.role] ?? r.role) : ""}${r.email ? "\n📧 انرسل الرمز إلى " + r.email : "\nلو ما وصله الرمز تلقائياً، افتح لوحة الرموز:\n" + ADMIN_URL}`];
     case "signup":
-      return ["🎉 تسجيل جديد", `🎉 *تسجيل جديد في استطني*\n${r.name} · +${r.phone}${r.role ? " · " + (ROLE[r.role] ?? r.role) : ""}`];
+      return ["🎉 تسجيل جديد", `🎉 *تسجيل جديد في استطني*\n${r.name} · +${r.phone}${r.role ? " · " + (ROLE[r.role] ?? r.role) : ""}${r.email ? "\n📧 " + r.email : ""}`];
     case "login":
       return ["🔑 تسجيل دخول", `🔑 *تسجيل دخول*\n${r.name} · +${r.phone}`];
     case "test":

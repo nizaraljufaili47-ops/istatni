@@ -5,6 +5,8 @@
 // request, checks the code and manages sessions. It never sends WhatsApp messages itself.
 // Manual mode: the admin page (admin.html) lists requests and generates the code, which the
 // admin sends from the business WhatsApp by hand. Works without any Meta setup.
+// Email mode (default): the code is emailed through Brevo's HTTP API (free plan). The Brevo key,
+// sender address and sender name live in the locked table admin_settings (set from admin.html).
 // Optional secrets: ALLOWED_ORIGINS (comma list), OTP_PEPPER (defaults to the service-role key),
 //                   BUSINESS_WA_NUMBER (default 96896334545)
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -82,6 +84,49 @@ async function notifyEvent(event: string, record: Record<string, unknown>) {
   return await run;
 }
 
+// ---------- email (Brevo transactional API over HTTPS; SMTP ports are often blocked on edge runtimes) ----------
+const BREVO_URL = env("BREVO_URL", "https://api.brevo.com/v3/smtp/email");
+function normEmail(v: unknown) {
+  const e = String(v ?? "").trim().toLowerCase();
+  return e.length <= 120 && /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(e) ? e : null;
+}
+function maskEmail(e: string) {
+  const [u, d] = e.split("@");
+  return (u.length <= 2 ? u[0] + "•" : u.slice(0, 2) + "•".repeat(Math.min(6, u.length - 2))) + "@" + d;
+}
+async function emailSettings() {
+  const { data } = await db.from("admin_settings").select("key, value").in("key", ["email_brevo_key", "email_from", "email_from_name"]);
+  const m = Object.fromEntries((data ?? []).map((r: any) => [r.key, r.value])) as Record<string, string>;
+  return { key: m.email_brevo_key ?? "", from: m.email_from ?? "", name: m.email_from_name || "استطني" };
+}
+const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+function codeEmail(name: string, code: string) {
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#F4F1EA;font-family:Tahoma,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F1EA;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:14px;padding:28px 24px;text-align:right">
+<tr><td style="font-size:20px;font-weight:bold;color:#1F3A5F;padding-bottom:6px">استطني</td></tr>
+<tr><td style="font-size:15px;color:#2B2B2B;line-height:1.8;padding-bottom:16px">مرحباً ${escHtml(name || "")}،<br>هذا رمز التحقق لحسابك في استطني:</td></tr>
+<tr><td align="center" style="padding:6px 0 18px"><div dir="ltr" style="display:inline-block;font-size:34px;font-weight:bold;letter-spacing:8px;color:#1F3A5F;background:#EEF3EA;border-radius:10px;padding:12px 20px">${code}</div></td></tr>
+<tr><td style="font-size:14px;color:#555;line-height:1.8">الرمز صالح لمدة ${OTP_TTL_MIN} دقائق. لا تشاركه مع أي أحد، حتى لو قال إنه من استطني.</td></tr>
+<tr><td style="font-size:12px;color:#888;line-height:1.7;padding-top:18px;border-top:1px solid #eee">إذا ما طلبت هذا الرمز، تجاهل الرسالة وما بيصير شي لحسابك.</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = `رمز التحقق في استطني: ${code}\nصالح لمدة ${OTP_TTL_MIN} دقائق. لا تشاركه مع أي أحد.`;
+  return { subject: `رمز التحقق في استطني: ${code}`, html, text };
+}
+async function sendEmail(s: { key: string; from: string; name: string }, to: string, toName: string, m: { subject: string; html: string; text: string }) {
+  try {
+    const r = await fetch(BREVO_URL, {
+      method: "POST", headers: { "api-key": s.key, "Content-Type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sender: { name: s.name, email: s.from }, to: [{ email: to, ...(toName ? { name: toName } : {}) }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (r.ok) return { ok: true as const };
+    const t = (await r.text()).slice(0, 300);
+    console.error("brevo", r.status, t);
+    return { ok: false as const, status: r.status, detail: t };
+  } catch (e) { console.error("brevo network", String(e)); return { ok: false as const, status: 0, detail: "network" }; }
+}
+
 const BUSINESS_WA = env("BUSINESS_WA_NUMBER", "96896334545");
 const REQ_TTL_MIN = 15; // time to send the WhatsApp message
 function randomRef() {
@@ -94,8 +139,17 @@ async function handleSend(req: Request, b: any) {
   if (!phone) return fail(req, 400, "bad_phone", "رقم الهاتف غير صحيح. اكتب الرقم بدون صفر في البداية، مثل 9XXXXXXX.");
   const name = String(b.name ?? "").replace(/\s+/g, " ").trim();
   const role = ["buyer", "owner", "driver"].includes(b.role) ? b.role : "buyer";
-  const { data: existing } = await db.from("app_users").select("id, full_name").eq("phone", phone).maybeSingle();
+  const emailIn = b.email ? normEmail(b.email) : null;
+  if (b.email && !emailIn) return fail(req, 400, "bad_email", "الإيميل غير صحيح. مثال: name@gmail.com");
+  const { data: existing } = await db.from("app_users").select("id, full_name, email").eq("phone", phone).maybeSingle();
   if (!existing && (name.length < 2 || name.length > 80)) return fail(req, 400, "bad_name", "اكتب اسمك الكامل (حرفين على الأقل).");
+  // an existing account always gets the code at the email it registered with
+  const target: string | null = existing?.email ?? emailIn;
+  if (!target) return fail(req, 400, "bad_email", "اكتب إيميلك عشان نرسل لك رمز التحقق.");
+  if (!existing?.email) {
+    const { data: taken } = await db.from("app_users").select("id").ilike("email", target).neq("phone", phone).limit(1);
+    if (taken && taken.length) return fail(req, 409, "email_taken", "هذا الإيميل مسجّل برقم ثاني. استخدم إيميل ثاني، أو سجّل دخول بالرقم المرتبط فيه.");
+  }
 
   const ip = ipOf(req), hourAgo = new Date(Date.now() - 3600e3).toISOString();
   const { data: recent } = await db.from("otp_codes").select("created_at").eq("phone", phone).gte("created_at", hourAgo).order("created_at", { ascending: false });
@@ -104,20 +158,32 @@ async function handleSend(req: Request, b: any) {
     if (wait > 0) return fail(req, 429, "cooldown", `انتظر ${wait} ثانية قبل ما تطلب رمز جديد.`, { retry_after: wait });
     if (recent.length >= MAX_SENDS_PHONE_H) return fail(req, 429, "too_many", "طلبت رموز كثيرة لهذا الرقم. حاول بعد ساعة.", { retry_after: 3600 });
   }
+  const { count: mailCount } = await db.from("otp_codes").select("id", { count: "exact", head: true }).ilike("email", target).gte("created_at", hourAgo);
+  if ((mailCount ?? 0) >= MAX_SENDS_PHONE_H) return fail(req, 429, "too_many", "طلبت رموز كثيرة لهذا الإيميل. حاول بعد ساعة.", { retry_after: 3600 });
   const { count: ipCount } = await db.from("otp_codes").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", hourAgo);
   if ((ipCount ?? 0) >= MAX_SENDS_IP_H) return fail(req, 429, "too_many_ip", "طلبات كثيرة من نفس الجهاز. حاول بعد ساعة.", { retry_after: 3600 });
 
-  const ref = randomRef();
-  const { error } = await db.from("otp_codes").insert({
-    phone, ref, code_hash: null, full_name: existing ? existing.full_name : name, role, ip,
-    expires_at: new Date(Date.now() + REQ_TTL_MIN * 60e3).toISOString(),
-  });
-  if (error) { console.error("otp insert", error.message); return fail(req, 500, "server", "صار خطأ في الخادم. حاول مرة ثانية."); }
-  notifyEvent("otp_request", { ref, phone, name: existing ? existing.full_name : name, role });
+  const es = await emailSettings();
+  if (!es.key || !es.from) return fail(req, 503, "email_off", "إرسال الرموز على الإيميل متوقف مؤقتاً. حاول بعد شوي.");
+
+  const ref = randomRef(), code = randomCode(), now = new Date();
+  const fullName = existing ? existing.full_name : name;
+  const { data: row, error } = await db.from("otp_codes").insert({
+    phone, ref, email: target, code_hash: await codeHash(phone, code), full_name: fullName, role, ip,
+    code_sent_at: now.toISOString(), code_sends: 1, expires_at: new Date(now.getTime() + OTP_TTL_MIN * 60e3).toISOString(),
+  }).select("id").single();
+  if (error || !row) { console.error("otp insert", error?.message); return fail(req, 500, "server", "صار خطأ في الخادم. حاول مرة ثانية."); }
+  const sent = await sendEmail(es, target, fullName, codeEmail(fullName, code));
+  if (!sent.ok) {
+    await db.from("otp_codes").update({ consumed_at: new Date().toISOString(), code_hash: null }).eq("id", row.id);
+    return fail(req, 502, "email_failed", "ما قدرنا نرسل الإيميل الحين. تأكد من الإيميل وحاول مرة ثانية.");
+  }
+  notifyEvent("otp_request", { ref, phone, name: fullName, role, email: target });
   return json(req, 200, {
-    ok: true, ref, wa_number: BUSINESS_WA, wa_text: `أبغى رمز التحقق لاستطني #${ref}`,
+    ok: true, channel: "email", ref, email_masked: maskEmail(target), existing: !!existing,
+    other_email: !!(existing?.email && emailIn && existing.email.toLowerCase() !== emailIn),
     phone_masked: "+" + phone.slice(0, 3) + " " + "•".repeat(Math.max(0, phone.length - 7)) + " " + phone.slice(-4),
-    existing: !!existing, request_expires_in: REQ_TTL_MIN * 60, code_expires_in: OTP_TTL_MIN * 60, resend_in: RESEND_COOLDOWN_S,
+    code_expires_in: OTP_TTL_MIN * 60, request_expires_in: OTP_TTL_MIN * 60, resend_in: RESEND_COOLDOWN_S,
   });
 }
 
@@ -137,7 +203,7 @@ async function handleVerify(req: Request, b: any) {
   if (code.length !== 6) return fail(req, 400, "bad_code", "اكتب الرمز كامل (6 أرقام).");
   const { data: otp } = await db.from("otp_codes").select("*").eq("phone", phone).is("consumed_at", null)
     .not("code_hash", "is", null).order("code_sent_at", { ascending: false }).limit(1).maybeSingle();
-  if (!otp) return fail(req, 400, "no_code", "ما وصلنا طلبك على واتساب للحين. أرسل الرسالة من واتساب، وبيوصلك الرمز.");
+  if (!otp) return fail(req, 400, "no_code", "ما فيه رمز فعّال لهذا الرقم. اطلب رمز جديد.");
   if (new Date(otp.expires_at).getTime() < Date.now()) return fail(req, 400, "expired", "انتهت صلاحية الرمز (5 دقائق). اطلب رمز جديد.");
   if (otp.attempts >= MAX_ATTEMPTS) return fail(req, 429, "locked", "تجاوزت عدد المحاولات. اطلب رمز جديد.");
 
@@ -154,7 +220,7 @@ async function handleVerify(req: Request, b: any) {
   let { data: user } = await db.from("app_users").select("*").eq("phone", phone).maybeSingle();
   let isNew = false;
   if (!user) {
-    const ins = await db.from("app_users").insert({ phone, full_name: otp.full_name, role: otp.role ?? "buyer" }).select("*").single();
+    const ins = await db.from("app_users").insert({ phone, full_name: otp.full_name, role: otp.role ?? "buyer", ...(otp.email ? { email: otp.email } : {}) }).select("*").single();
     if (ins.error) {
       const again = await db.from("app_users").select("*").eq("phone", phone).maybeSingle(); // unique phone: a parallel sign-up won
       if (!again.data) { console.error("user insert", ins.error.message); return fail(req, 500, "server", "صار خطأ في الخادم. حاول مرة ثانية."); }
@@ -162,13 +228,14 @@ async function handleVerify(req: Request, b: any) {
     } else { user = ins.data; isNew = true; }
   }
   await db.from("app_users").update({ last_login_at: new Date().toISOString() }).eq("id", user.id);
+  if (!user.email && otp.email) { const up = await db.from("app_users").update({ email: otp.email }).eq("id", user.id); if (!up.error) user.email = otp.email; }
   const token = randomToken();
   await db.from("user_sessions").insert({
     user_id: user.id, token_hash: await sha256(token), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 200),
     expires_at: new Date(Date.now() + SESSION_DAYS * 86400e3).toISOString(),
   });
-  notifyEvent(isNew ? "signup" : "login", { name: user.full_name, phone: user.phone, role: user.role });
-  return json(req, 200, { ok: true, token, is_new: isNew, user: { name: user.full_name, phone: "+" + user.phone, role: user.role } });
+  notifyEvent(isNew ? "signup" : "login", { name: user.full_name, phone: user.phone, role: user.role, email: user.email });
+  return json(req, 200, { ok: true, token, is_new: isNew, user: { name: user.full_name, phone: "+" + user.phone, role: user.role, email: user.email ?? null } });
 }
 
 
@@ -189,13 +256,13 @@ async function handleAdmin(req: Request, b: any) {
   if (a !== "ok") return fail(req, 401, "admin_bad", "كلمة السر غير صحيحة.");
   if (b.action === "admin_list") {
     const since = new Date(Date.now() - 24 * 3600e3).toISOString();
-    const { data } = await db.from("otp_codes").select("id, ref, phone, full_name, role, created_at, expires_at, code_sent_at, code_sends, consumed_at, attempts")
+    const { data } = await db.from("otp_codes").select("id, ref, phone, email, full_name, role, created_at, expires_at, code_sent_at, code_sends, consumed_at, attempts, code_hash")
       .not("ref", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(50);
     const now = Date.now();
     return json(req, 200, { ok: true, items: (data ?? []).map((r: any) => ({
-      ref: r.ref, phone: "+" + r.phone, wa: r.phone, name: r.full_name, role: r.role, created_at: r.created_at,
-      code_sent: !!r.code_sent_at, sends: r.code_sends, verified: !!r.consumed_at && r.attempts < 5,
-      state: r.consumed_at ? (r.attempts >= 5 ? "locked" : "done") : new Date(r.expires_at).getTime() < now ? "expired" : r.code_sent_at ? "sent" : "waiting",
+      ref: r.ref, phone: "+" + r.phone, wa: r.phone, email: r.email ?? "", name: r.full_name, role: r.role, created_at: r.created_at,
+      code_sent: !!r.code_sent_at, sends: r.code_sends, verified: !!r.consumed_at && !!r.code_hash && r.attempts < 5,
+      state: r.consumed_at ? (!r.code_hash ? "failed" : r.attempts >= 5 ? "locked" : "done") : new Date(r.expires_at).getTime() < now ? "expired" : r.code_sent_at ? "sent" : "waiting",
     })) });
   }
   if (b.action === "admin_code") {
@@ -211,6 +278,29 @@ async function handleAdmin(req: Request, b: any) {
     }).eq("id", r.id);
     const text = `رمز التحقق في استطني: ${code}\n\nصالح لمدة ${OTP_TTL_MIN} دقائق. لا تشاركه مع أي أحد.`;
     return json(req, 200, { ok: true, code, phone: "+" + r.phone, wa_link: `https://wa.me/${r.phone}?text=${encodeURIComponent(text)}`, expires_in: OTP_TTL_MIN * 60 });
+  }
+  if (b.action === "admin_email_get") {
+    const es = await emailSettings();
+    return json(req, 200, { ok: true, from: es.from, from_name: es.name, has_key: !!es.key });
+  }
+  if (b.action === "admin_email_save") {
+    const from = String(b.from ?? "").trim().toLowerCase(), fname = String(b.from_name ?? "").replace(/\s+/g, " ").trim().slice(0, 60), key = String(b.key ?? "").trim();
+    if (!normEmail(from)) return fail(req, 400, "bad_email", "اكتب إيميل المرسل صح، نفس اللي وثّقته في Brevo.");
+    if (key && !/^[A-Za-z0-9_-]{20,200}$/.test(key)) return fail(req, 400, "bad_key", "مفتاح Brevo غير صحيح. انسخه كامل (يبدأ غالباً بـ xkeysib-).");
+    const rows = [{ key: "email_from", value: from }, { key: "email_from_name", value: fname || "استطني" }];
+    if (key) rows.push({ key: "email_brevo_key", value: key });
+    for (const r of rows) await db.from("admin_settings").upsert({ ...r, updated_at: new Date().toISOString() });
+    return json(req, 200, { ok: true });
+  }
+  if (b.action === "admin_email_test") {
+    const es = await emailSettings();
+    if (!es.key || !es.from) return fail(req, 400, "email_off", "احفظ مفتاح Brevo وإيميل المرسل أول.");
+    const to = b.to ? normEmail(b.to) : es.from;
+    if (!to) return fail(req, 400, "bad_email", "إيميل التجربة غير صحيح.");
+    const m = codeEmail("فريق استطني", "123456");
+    const r = await sendEmail(es, to, "", { ...m, subject: "تجربة: إيميلات استطني شغّالة ✅" });
+    if (!r.ok) return fail(req, 502, "email_failed", r.status === 401 ? "Brevo رفض المفتاح. تأكد إنك نسخته صح." : r.status === 400 ? "Brevo رفض الإرسال. غالباً إيميل المرسل مو موثّق في Brevo. التفاصيل: " + (r.detail || "") : "ما قدرنا نرسل. " + (r.detail || ""));
+    return json(req, 200, { ok: true, to });
   }
   if (b.action === "admin_notify_get") {
     const { data } = await db.from("admin_settings").select("key, value").in("key", ["notify_wa_phone", "notify_wa_apikey", "notify_ntfy_topic"]);
@@ -242,7 +332,7 @@ async function handleAdmin(req: Request, b: any) {
 async function sessionUser(req: Request) {
   const t = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (t.length < 30) return null;
-  const { data: s } = await db.from("user_sessions").select("id, expires_at, app_users(full_name, phone, role)").eq("token_hash", await sha256(t)).maybeSingle();
+  const { data: s } = await db.from("user_sessions").select("id, expires_at, app_users(full_name, phone, role, email)").eq("token_hash", await sha256(t)).maybeSingle();
   if (!s || new Date(s.expires_at).getTime() < Date.now()) return null;
   return s as any;
 }
@@ -257,12 +347,13 @@ Deno.serve(async (req) => {
       case "send": return await handleSend(req, b);
       case "verify": return await handleVerify(req, b);
       case "status": return await handleStatus(req, b);
-      case "admin_list": case "admin_code": case "admin_notify_get": case "admin_notify_save": case "admin_notify_test": return await handleAdmin(req, b);
+      case "admin_list": case "admin_code": case "admin_notify_get": case "admin_notify_save": case "admin_notify_test":
+      case "admin_email_get": case "admin_email_save": case "admin_email_test": return await handleAdmin(req, b);
       case "me": {
         const s = await sessionUser(req);
         if (!s) return fail(req, 401, "no_session", "انتهت الجلسة. سجّل دخولك مرة ثانية.");
         const u = s.app_users;
-        return json(req, 200, { ok: true, user: { name: u.full_name, phone: "+" + u.phone, role: u.role } });
+        return json(req, 200, { ok: true, user: { name: u.full_name, phone: "+" + u.phone, role: u.role, email: u.email ?? null } });
       }
       case "logout": {
         const t = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
