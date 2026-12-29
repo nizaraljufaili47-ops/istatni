@@ -20,7 +20,7 @@
 - **بدون إعداد:** تنحفظ على نفس الجهاز (localStorage).
 - **مع Supabase:** تنحفظ في قاعدة بيانات PostgreSQL على السحابة، وتظهر من أي جهاز.
 
-جداول القاعدة في `schema.sql`: `listings` · `orders` · `favorites` · `reviews` · `rentals`.
+جداول القاعدة في `schema.sql`: `listings` · `orders` · `favorites` · `reviews` · `rentals` · `messages`.
 للتفعيل: شغّل `schema.sql` في Supabase SQL Editor، ثم ضع `SUPABASE_URL` و`SUPABASE_KEY` في أعلى قسم قاعدة البيانات داخل `index.html`.
 
 ## الخريطة

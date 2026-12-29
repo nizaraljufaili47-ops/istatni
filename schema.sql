@@ -85,14 +85,28 @@ create table if not exists rentals (
   created_at  timestamptz not null default now()
 );
 
+-- 6) الرسائل بين المشتري والبائع أو المؤجّر
+create table if not exists messages (
+  id          bigint generated always as identity primary key,
+  device      text not null,
+  peer        text not null,             -- اسم البائع أو المؤجّر
+  item        text,                      -- المنتج أو المعدة اللي يتكلمون عنها
+  kind        text,
+  body        text not null check (length(body) <= 1000),
+  from_buyer  boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+
 -- صلاحيات العرض: التطبيق نموذج أولي بدون تسجيل دخول، فنسمح بالقراءة والكتابة بالمفتاح العام.
 alter table listings  enable row level security;
 alter table orders    enable row level security;
 alter table favorites enable row level security;
 alter table reviews   enable row level security;
 alter table rentals   enable row level security;
+alter table messages  enable row level security;
 create policy "demo all" on listings  for all to anon using (true) with check (true);
 create policy "demo all" on orders    for all to anon using (true) with check (true);
 create policy "demo all" on favorites for all to anon using (true) with check (true);
 create policy "demo all" on reviews   for all to anon using (true) with check (true);
 create policy "demo all" on rentals   for all to anon using (true) with check (true);
+create policy "demo all" on messages  for all to anon using (true) with check (true);
