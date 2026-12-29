@@ -3,6 +3,8 @@
 // number; the "wa-webhook" function receives it and replies with the 6-digit code as a
 // normal text message inside the customer-service window. This function creates the
 // request, checks the code and manages sessions. It never sends WhatsApp messages itself.
+// Manual mode: the admin page (admin.html) lists requests and generates the code, which the
+// admin sends from the business WhatsApp by hand. Works without any Meta setup.
 // Optional secrets: ALLOWED_ORIGINS (comma list), OTP_PEPPER (defaults to the service-role key),
 //                   BUSINESS_WA_NUMBER (default 96896334545)
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -148,6 +150,50 @@ async function handleVerify(req: Request, b: any) {
   return json(req, 200, { ok: true, token, is_new: isNew, user: { name: user.full_name, phone: "+" + user.phone, role: user.role } });
 }
 
+
+// ---------- manual mode: the admin generates the code and sends it from the business WhatsApp ----------
+const MAX_ADMIN_FAILS_IP_H = 10, MAX_CODE_SENDS = 3;
+async function adminOk(req: Request, pw: unknown) {
+  const ip = ipOf(req), hourAgo = new Date(Date.now() - 3600e3).toISOString();
+  const { count } = await db.from("admin_logins").select("id", { count: "exact", head: true }).eq("ip", ip).eq("ok", false).gte("created_at", hourAgo);
+  if ((count ?? 0) >= MAX_ADMIN_FAILS_IP_H) return "locked";
+  const { data } = await db.from("admin_settings").select("value").eq("key", "admin_password_sha256").maybeSingle();
+  const good = !!data && typeof pw === "string" && pw.length >= 8 && (await sha256("istatni-admin:" + pw)) === data.value;
+  if (!good) { await db.from("admin_logins").insert({ ip, ok: false }); return "bad"; }
+  return "ok";
+}
+async function handleAdmin(req: Request, b: any) {
+  const a = await adminOk(req, b.password);
+  if (a === "locked") return fail(req, 429, "admin_locked", "محاولات خاطئة كثيرة. حاول بعد ساعة.");
+  if (a !== "ok") return fail(req, 401, "admin_bad", "كلمة السر غير صحيحة.");
+  if (b.action === "admin_list") {
+    const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+    const { data } = await db.from("otp_codes").select("id, ref, phone, full_name, role, created_at, expires_at, code_sent_at, code_sends, consumed_at, attempts")
+      .not("ref", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(50);
+    const now = Date.now();
+    return json(req, 200, { ok: true, items: (data ?? []).map((r: any) => ({
+      ref: r.ref, phone: "+" + r.phone, wa: r.phone, name: r.full_name, role: r.role, created_at: r.created_at,
+      code_sent: !!r.code_sent_at, sends: r.code_sends, verified: !!r.consumed_at && r.attempts < 5,
+      state: r.consumed_at ? (r.attempts >= 5 ? "locked" : "done") : new Date(r.expires_at).getTime() < now ? "expired" : r.code_sent_at ? "sent" : "waiting",
+    })) });
+  }
+  if (b.action === "admin_code") {
+    const ref = String(b.ref ?? "").toUpperCase();
+    const { data: r } = await db.from("otp_codes").select("*").eq("ref", ref).is("consumed_at", null).maybeSingle();
+    if (!r) return fail(req, 404, "no_request", "الطلب غير موجود أو استُخدم.");
+    if (!r.code_sent_at && new Date(r.expires_at).getTime() < Date.now()) return fail(req, 400, "expired", "انتهت مدة الطلب. خلّ المستخدم يطلب من جديد.");
+    if (r.code_sends >= MAX_CODE_SENDS) return fail(req, 429, "too_many", "طلع لهذا الطلب 3 رموز. خلّ المستخدم يبدأ من جديد.");
+    const code = randomCode();
+    await db.from("otp_codes").update({
+      code_hash: await codeHash(r.phone, code), attempts: 0, code_sends: r.code_sends + 1,
+      code_sent_at: new Date().toISOString(), expires_at: new Date(Date.now() + OTP_TTL_MIN * 60e3).toISOString(),
+    }).eq("id", r.id);
+    const text = `رمز التحقق في استطني: ${code}\n\nصالح لمدة ${OTP_TTL_MIN} دقائق. لا تشاركه مع أي أحد.`;
+    return json(req, 200, { ok: true, code, phone: "+" + r.phone, wa_link: `https://wa.me/${r.phone}?text=${encodeURIComponent(text)}`, expires_in: OTP_TTL_MIN * 60 });
+  }
+  return fail(req, 400, "bad_action", "طلب غير معروف.");
+}
+
 async function sessionUser(req: Request) {
   const t = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (t.length < 30) return null;
@@ -166,6 +212,7 @@ Deno.serve(async (req) => {
       case "send": return await handleSend(req, b);
       case "verify": return await handleVerify(req, b);
       case "status": return await handleStatus(req, b);
+      case "admin_list": case "admin_code": return await handleAdmin(req, b);
       case "me": {
         const s = await sessionUser(req);
         if (!s) return fail(req, 401, "no_session", "انتهت الجلسة. سجّل دخولك مرة ثانية.");

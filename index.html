@@ -1434,7 +1434,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
           <div class="wa-step" id="waStep">
             <div class="wa-num"><span>1</span><div><b>أرسل الرسالة الجاهزة على واتساب</b><small class="sub">من نفس الرقم، إلى رقم استطني <span class="ltr-num" id="waBiz">+968 9633 4545</span></small></div></div>
             <a class="btn btn-wa" id="waOpen" href="#" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" fill="currentColor" stroke="none"/></svg><span>افتح واتساب وأرسل</span></a>
-            <div class="wa-wait" id="waWait"><i class="dot-pulse"></i><span>ننتظر رسالتك…</span></div>
+            <div class="wa-wait" id="waWait"><i class="dot-pulse"></i><span>بعد ما ترسل، يوصلك الرمز على واتساب خلال دقائق</span></div>
           </div>
           <div class="wa-num"><span>2</span><div><b>اكتب الرمز اللي يوصلك على واتساب</b><small class="sub">6 أرقام</small></div></div>
           <form id="otpForm" novalidate>
@@ -3352,7 +3352,7 @@ async function sendCode(isResend){
     $("#waOpen").href = reg.waLink;
     $("#waBiz").textContent = "+" + String(j.wa_number).replace(/^(\d{3})(\d{4})(\d{4})$/,"$1 $2 $3").replace(/^(\d)(\d{3})(\d{3})(\d{4})$/,"$1 $2 $3 $4");
     $("#otpTo").textContent = `+${reg.cc} ${reg.phone.replace(/(\d{4})(?=\d)/,"$1 ")}`;
-    $("#waStep").classList.remove("done"); $("#waWait").className = "wa-wait"; $("#waWait").innerHTML = `<i class="dot-pulse"></i><span>ننتظر رسالتك…</span>`;
+    $("#waStep").classList.remove("done"); $("#waWait").className = "wa-wait"; $("#waWait").innerHTML = `<i class="dot-pulse"></i><span>بعد ما ترسل، يوصلك الرمز على واتساب خلال دقائق</span>`;
     otpBoxes().forEach(i=>i.value=""); $("#otpBoxes").classList.remove("bad");
     if (!isResend) go("s-otp"); else toast("طلب جديد جاهز، أرسل الرسالة من واتساب");
     if (j.existing) toast("رقمك مسجّل من قبل، الرمز بيدخلك على حسابك");

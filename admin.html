@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>استطني · لوحة رموز التحقق</title>
+<style>
+:root{--navy:#3A4863;--navy2:#2C3850;--palm:#2F7D4F;--palm-soft:#E7F3EB;--date:#E5A853;--date-soft:#FBF1DE;--ink:#1D2433;--muted:#6B7385;--line:#E3E6EA;--bg:#F4F5F1;--card:#fff;--wa:#1F9D55;--bad:#A23A30;--bad-soft:#FBEAE8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Tajawal","Segoe UI",Tahoma,system-ui,sans-serif;overflow-x:clip}
+button,input,a{font:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+header h1{margin:0;font-size:20px;color:var(--navy)}
+header small{display:block;color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.login{max-width:380px;margin:12vh auto 0;display:flex;flex-direction:column;gap:12px}
+.login h2{margin:0;color:var(--navy);font-size:20px;text-align:center}
+.input{width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);padding:0 14px;background:#fff;direction:ltr;text-align:left}
+.input:focus{outline:none;border-color:var(--palm);box-shadow:0 0 0 3px rgba(47,125,79,.15)}
+.btn{min-height:46px;border-radius:12px;border:0;padding:0 16px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:focus-visible{outline:3px solid var(--date);outline-offset:2px}
+.btn-primary{background:var(--navy);color:#fff}
+.btn-wa{background:var(--wa);color:#fff}
+.btn-ghost{background:var(--bg);color:var(--navy);border:1px solid var(--line)}
+.btn[disabled]{opacity:.6;pointer-events:none}
+.err{background:var(--bad-soft);color:var(--bad);border-radius:12px;padding:10px 12px;font-size:14px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.how div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;font-size:13px;line-height:1.5}
+.how b{display:block;color:var(--palm);font-size:12px}
+.list{display:flex;flex-direction:column;gap:10px}
+.item{display:flex;flex-direction:column;gap:10px}
+.item .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.item .name{font-weight:800;font-size:16px}
+.item .meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+.ref{direction:ltr;unicode-bidi:isolate;display:inline-block;font-family:ui-monospace,Consolas,monospace;font-weight:800;color:var(--navy);background:var(--bg);border-radius:8px;padding:1px 8px}
+.st{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.st.waiting{background:var(--date-soft);color:#9A6412}
+.st.sent{background:#E6E9F0;color:var(--navy)}
+.st.done{background:var(--palm-soft);color:var(--palm)}
+.st.expired,.st.locked{background:#EEF0F2;color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.code-box{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;border-radius:12px;background:var(--palm-soft)}
+.code{font-size:30px;font-weight:900;letter-spacing:.18em;color:var(--palm);direction:ltr;font-variant-numeric:tabular-nums}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px;color:var(--muted);font-size:13px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--wa);margin-inline-end:6px;animation:p 1.4s infinite}
+@keyframes p{50%{opacity:.3}}
+@media (max-width:560px){.how{grid-template-columns:1fr}.code{font-size:26px}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="loginView" class="card login" hidden>
+    <h2>لوحة رموز التحقق</h2>
+    <p style="margin:0;color:var(--muted);text-align:center;font-size:14px">للي ماسك واتساب استطني فقط</p>
+    <form id="loginForm" style="display:flex;flex-direction:column;gap:10px">
+      <label for="pw" style="font-weight:700;font-size:14px">كلمة السر</label>
+      <input class="input" id="pw" type="password" autocomplete="current-password" required>
+      <div class="err" id="loginErr" hidden></div>
+      <button class="btn btn-primary" id="loginBtn">دخول</button>
+    </form>
+  </section>
+
+  <section id="mainView" hidden>
+    <header>
+      <div><h1>رموز التحقق</h1><small>طلبات التسجيل في استطني · آخر 24 ساعة</small></div>
+      <button class="btn btn-ghost" id="logout">خروج</button>
+    </header>
+    <div class="how">
+      <div><b>1</b>توصلك رسالة على واتساب فيها رقم الطلب، مثل <span class="ref">#K7Q2M</span></div>
+      <div><b>2</b>تأكد إن الرقم والاسم نفس اللي هنا، واضغط «أظهر الرمز»</div>
+      <div><b>3</b>اضغط «أرسل له على واتساب»، والرسالة تكون جاهزة بالرمز</div>
+    </div>
+    <div class="bar"><span><i class="dot"></i>تتحدّث كل 5 ثواني</span><span id="updated"></span></div>
+    <div class="err" id="listErr" hidden style="margin-bottom:10px"></div>
+    <div class="list" id="list"></div>
+  </section>
+</div>
+<script>
+const AUTH_URL = "https://utulrazcpteqzmdcsqwq.supabase.co/functions/v1/auth";
+const KEY = "sb_publishable_UKrOx1w5H-r_tlnCrNt0jA_VKVmm062";
+const $ = s => document.querySelector(s);
+let pw = sessionStorage.getItem("istatni_admin") || "", timer = null;
+const shown = {}; // ref -> {code, link, until}
+const ROLE = {buyer:"مشتري", owner:"بائع", driver:"سائق"};
+const STATE = {waiting:"ينتظر رسالته", sent:"أُرسل الرمز", done:"تم التحقق ✓", expired:"انتهى", locked:"انقفل"};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ago = t => { const m = Math.round((Date.now()-new Date(t))/60000); return m<1 ? "الحين" : m<60 ? `قبل ${m} د` : `قبل ${Math.round(m/60)} س`; };
+async function call(body){
+  let r; try { r = await fetch(AUTH_URL, {method:"POST", headers:{"Content-Type":"application/json", apikey:KEY}, body:JSON.stringify({...body, password:pw})}); }
+  catch(e){ throw {msg:"ما فيه اتصال بالإنترنت."}; }
+  let j = {}; try { j = await r.json(); } catch(e){}
+  if (!r.ok || !j.ok) throw {msg:j.message || "صار خطأ.", status:r.status};
+  return j;
+}
+function show(view){ $("#loginView").hidden = view!=="login"; $("#mainView").hidden = view!=="main"; }
+async function load(){
+  try {
+    const j = await call({action:"admin_list"});
+    $("#listErr").hidden = true; render(j.items);
+    $("#updated").textContent = "آخر تحديث " + new Date().toLocaleTimeString("ar-OM",{hour:"numeric",minute:"2-digit",second:"2-digit"});
+  } catch(e){
+    if (e.status===401){ logout(); $("#loginErr").textContent = e.msg; $("#loginErr").hidden = false; return; }
+    $("#listErr").textContent = e.msg; $("#listErr").hidden = false;
+  }
+}
+function render(items){
+  if (!items.length){ $("#list").innerHTML = `<div class="card empty">ما فيه طلبات للحين. لما أحد يسجّل في التطبيق بيطلع هنا.</div>`; return; }
+  $("#list").innerHTML = items.map(it => {
+    const s = shown[it.ref] && shown[it.ref].until > Date.now() && it.state==="sent" ? shown[it.ref] : null;
+    const canCode = it.state==="waiting" || (it.state==="sent" && it.sends < 3);
+    return `<div class="card item">
+      <div class="top"><div><div class="name">${esc(it.name)}</div>
+        <div class="meta"><span class="ltr">${esc(it.phone)}</span><span>${ROLE[it.role]||""}</span><span>طلب <span class="ref">#${esc(it.ref)}</span></span><span>${ago(it.created_at)}</span></div></div>
+        <span class="st ${it.state}">${STATE[it.state]}</span></div>
+      ${s ? `<div class="code-box"><span class="code">${s.code}</span><a class="btn btn-wa" href="${s.link}" target="_blank" rel="noopener">أرسل له على واتساب</a><button class="btn btn-ghost" data-copy="${s.code}">نسخ</button></div>` : ""}
+      ${canCode ? `<div class="acts"><button class="btn ${it.state==="waiting"?"btn-primary":"btn-ghost"}" data-code="${esc(it.ref)}">${it.state==="waiting"?"أظهر الرمز":"رمز جديد"}</button><a class="btn btn-ghost" href="https://wa.me/${esc(it.wa)}" target="_blank" rel="noopener">افتح محادثته</a></div>` : ""}
+    </div>`;
+  }).join("");
+}
+document.addEventListener("click", async e => {
+  const c = e.target.closest("[data-code]");
+  if (c){
+    c.disabled = true;
+    try { const j = await call({action:"admin_code", ref:c.dataset.code}); shown[c.dataset.code] = {code:j.code, link:j.wa_link, until:Date.now()+j.expires_in*1000}; await load(); }
+    catch(err){ alert(err.msg); c.disabled = false; }
+  }
+  const cp = e.target.closest("[data-copy]");
+  if (cp){ try { await navigator.clipboard.writeText(cp.dataset.copy); cp.textContent = "تم النسخ"; } catch(err){} }
+});
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); pw = $("#pw").value; $("#loginBtn").disabled = true; $("#loginErr").hidden = true;
+  try { await call({action:"admin_list"}); sessionStorage.setItem("istatni_admin", pw); start(); }
+  catch(err){ $("#loginErr").textContent = err.msg; $("#loginErr").hidden = false; pw = ""; }
+  $("#loginBtn").disabled = false;
+});
+function start(){ show("main"); load(); clearInterval(timer); timer = setInterval(load, 5000); }
+function logout(){ pw = ""; sessionStorage.removeItem("istatni_admin"); clearInterval(timer); show("login"); }
+$("#logout").onclick = logout;
+pw ? start() : show("login");
+</script>
+</body>
+</html>
