@@ -26,6 +26,14 @@ header small{display:block;color:var(--muted);font-size:13px}
 .btn-wa{background:var(--wa);color:#fff}
 .btn-ghost{background:var(--bg);color:var(--navy);border:1px solid var(--line)}
 .btn[disabled]{opacity:.6;pointer-events:none}
+.notif{margin-bottom:14px}
+.notif summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none;font-size:15px}
+.notif summary::-webkit-details-marker{display:none}
+.hint{color:var(--muted);font-size:13.5px;line-height:1.7;margin:10px 0 0}
+.hint code{direction:ltr;unicode-bidi:isolate;display:inline-block;background:var(--bg);border-radius:6px;padding:0 6px;color:var(--ink)}
+ol.hint{padding-inline-start:20px}
+.nform{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.nform label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:13.5px}
 .err{background:var(--bad-soft);color:var(--bad);border-radius:12px;padding:10px 12px;font-size:14px}
 .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .how div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;font-size:13px;line-height:1.5}
@@ -71,6 +79,23 @@ header small{display:block;color:var(--muted);font-size:13px}
       <div><h1>رموز التحقق</h1><small>طلبات التسجيل في استطني · آخر 24 ساعة</small></div>
       <button class="btn btn-ghost" id="logout">خروج</button>
     </header>
+    <details class="card notif" id="notifCard">
+      <summary><b>🔔 إشعارات جوالي</b><span id="notifState" class="st waiting">غير مفعّلة</span></summary>
+      <p class="hint">يوصلك على واتساب كل <b>طلب</b> و<b>حجز معدة</b> و<b>تسجيل جديد</b> و<b>تسجيل دخول</b> و<b>طلب رمز</b>.</p>
+      <ol class="hint">
+        <li>افتح <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">صفحة CallMeBot</a> وخذ رقم البوت المكتوب فيها، وضيفه في جهات الاتصال.</li>
+        <li>أرسل له من واتساب جوالك: <code>I allow callmebot to send me messages</code></li>
+        <li>بيرد عليك بـ <b>APIKEY</b>. اكتبه تحت مع رقمك واضغط حفظ.</li>
+      </ol>
+      <form id="notifForm" class="nform">
+        <label>رقمك (مع رمز الدولة)<input class="input" id="nPhone" inputmode="numeric" placeholder="96896334545"></label>
+        <label>APIKEY من CallMeBot<input class="input" id="nKey" inputmode="numeric" placeholder="اتركه فاضي لو محفوظ"></label>
+        <label>قناة ntfy (اختياري، للإشعارات بدون واتساب)<input class="input" id="nTopic" placeholder="istatni-xxxxxxxx"></label>
+        <div class="err" id="nErr" hidden></div>
+        <div class="acts"><button class="btn btn-primary" id="nSave">حفظ</button><button type="button" class="btn btn-wa" id="nTest">أرسل إشعار تجربة</button></div>
+        <p class="hint" id="nMsg"></p>
+      </form>
+    </details>
     <div class="how">
       <div><b>1</b>توصلك رسالة على واتساب فيها رقم الطلب، مثل <span class="ref">#K7Q2M</span></div>
       <div><b>2</b>تأكد إن الرقم والاسم نفس اللي هنا، واضغط «أظهر الرمز»</div>
@@ -139,8 +164,31 @@ $("#loginForm").addEventListener("submit", async e => {
   catch(err){ $("#loginErr").textContent = err.msg; $("#loginErr").hidden = false; pw = ""; }
   $("#loginBtn").disabled = false;
 });
-function start(){ show("main"); load(); clearInterval(timer); timer = setInterval(load, 5000); }
+function start(){ show("main"); load(); loadNotif(); clearInterval(timer); timer = setInterval(load, 5000); }
 function logout(){ pw = ""; sessionStorage.removeItem("istatni_admin"); clearInterval(timer); show("login"); }
+
+async function loadNotif(){
+  try { const j = await call({action:"admin_notify_get"});
+    $("#nPhone").value = j.wa_phone; $("#nTopic").value = j.ntfy_topic; $("#nKey").placeholder = j.has_apikey ? "محفوظ ✓ (اكتب جديد لو تبغى تغيّره)" : "مثال: 1234567";
+    const on = (j.wa_phone && j.has_apikey) || j.ntfy_topic; const st = $("#notifState"); st.textContent = on ? "مفعّلة" : "غير مفعّلة"; st.className = "st " + (on ? "done" : "waiting");
+    if (!on) $("#notifCard").open = true;
+  } catch(e){}
+}
+$("#notifForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("#nErr").hidden = true; $("#nSave").disabled = true;
+  try { await call({action:"admin_notify_save", wa_phone:$("#nPhone").value, wa_apikey:$("#nKey").value, ntfy_topic:$("#nTopic").value}); $("#nKey").value = ""; $("#nMsg").textContent = "انحفظت الإعدادات ✓"; await loadNotif(); }
+  catch(err){ $("#nErr").textContent = err.msg; $("#nErr").hidden = false; }
+  $("#nSave").disabled = false;
+});
+$("#nTest").onclick = async () => {
+  $("#nTest").disabled = true; $("#nMsg").textContent = "جارٍ الإرسال…";
+  try { const j = await call({action:"admin_notify_test"}); const r = j.result || {};
+    const w = r.whatsapp === "ok" ? "واتساب: انرسل ✓ (يوصلك خلال ثواني)" : r.whatsapp === "off" ? "واتساب: غير مفعّل" : "واتساب: " + (r.whatsapp || "خطأ");
+    const n = r.ntfy === "ok" ? "ntfy: انرسل ✓" : r.ntfy === "off" ? "" : "ntfy: " + r.ntfy;
+    $("#nMsg").textContent = [w, n].filter(Boolean).join(" · ");
+  } catch(err){ $("#nMsg").textContent = err.msg; }
+  $("#nTest").disabled = false;
+};
 $("#logout").onclick = logout;
 pw ? start() : show("login");
 </script>

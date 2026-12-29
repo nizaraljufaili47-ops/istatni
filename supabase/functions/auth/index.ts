@@ -63,6 +63,25 @@ function normPhone(cc: unknown, num: unknown) {
 }
 const ipOf = (req: Request) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
 
+
+// ---------- owner notifications (WhatsApp via CallMeBot / ntfy), handled by the "notify" function ----------
+async function notifyEvent(event: string, record: Record<string, unknown>) {
+  const run = (async () => {
+    try {
+      const { data } = await db.from("admin_settings").select("value").eq("key", "notify_secret").maybeSingle();
+      if (!data) return null;
+      const r = await fetch(`${SB_URL}/functions/v1/notify`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-notify-secret": data.value },
+        body: JSON.stringify({ event, record }), signal: AbortSignal.timeout(20000),
+      });
+      return await r.json().catch(() => null);
+    } catch (e) { console.error("notify", String(e)); return null; }
+  })();
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) { rt.waitUntil(run); return null; }
+  return await run;
+}
+
 const BUSINESS_WA = env("BUSINESS_WA_NUMBER", "96896334545");
 const REQ_TTL_MIN = 15; // time to send the WhatsApp message
 function randomRef() {
@@ -94,6 +113,7 @@ async function handleSend(req: Request, b: any) {
     expires_at: new Date(Date.now() + REQ_TTL_MIN * 60e3).toISOString(),
   });
   if (error) { console.error("otp insert", error.message); return fail(req, 500, "server", "صار خطأ في الخادم. حاول مرة ثانية."); }
+  notifyEvent("otp_request", { ref, phone, name: existing ? existing.full_name : name, role });
   return json(req, 200, {
     ok: true, ref, wa_number: BUSINESS_WA, wa_text: `أبغى رمز التحقق لاستطني #${ref}`,
     phone_masked: "+" + phone.slice(0, 3) + " " + "•".repeat(Math.max(0, phone.length - 7)) + " " + phone.slice(-4),
@@ -147,6 +167,7 @@ async function handleVerify(req: Request, b: any) {
     user_id: user.id, token_hash: await sha256(token), user_agent: (req.headers.get("user-agent") ?? "").slice(0, 200),
     expires_at: new Date(Date.now() + SESSION_DAYS * 86400e3).toISOString(),
   });
+  notifyEvent(isNew ? "signup" : "login", { name: user.full_name, phone: user.phone, role: user.role });
   return json(req, 200, { ok: true, token, is_new: isNew, user: { name: user.full_name, phone: "+" + user.phone, role: user.role } });
 }
 
@@ -191,6 +212,30 @@ async function handleAdmin(req: Request, b: any) {
     const text = `رمز التحقق في استطني: ${code}\n\nصالح لمدة ${OTP_TTL_MIN} دقائق. لا تشاركه مع أي أحد.`;
     return json(req, 200, { ok: true, code, phone: "+" + r.phone, wa_link: `https://wa.me/${r.phone}?text=${encodeURIComponent(text)}`, expires_in: OTP_TTL_MIN * 60 });
   }
+  if (b.action === "admin_notify_get") {
+    const { data } = await db.from("admin_settings").select("key, value").in("key", ["notify_wa_phone", "notify_wa_apikey", "notify_ntfy_topic"]);
+    const m = Object.fromEntries((data ?? []).map((r: any) => [r.key, r.value]));
+    return json(req, 200, { ok: true, wa_phone: m.notify_wa_phone ?? "", has_apikey: !!m.notify_wa_apikey, ntfy_topic: m.notify_ntfy_topic ?? "" });
+  }
+  if (b.action === "admin_notify_save") {
+    const phone = String(b.wa_phone ?? "").replace(/\D/g, ""), key = String(b.wa_apikey ?? "").trim(), topic = String(b.ntfy_topic ?? "").trim();
+    if (phone && !/^[1-9]\d{7,14}$/.test(phone)) return fail(req, 400, "bad_phone", "اكتب رقمك مع رمز الدولة، مثل 96896334545.");
+    if (topic && !/^[A-Za-z0-9_-]{8,64}$/.test(topic)) return fail(req, 400, "bad_topic", "اسم قناة ntfy لازم 8 أحرف أو أكثر، إنجليزي وأرقام بس.");
+    if (key && !/^[A-Za-z0-9]{4,40}$/.test(key)) return fail(req, 400, "bad_key", "مفتاح CallMeBot غير صحيح.");
+    const rows = [{ key: "notify_wa_phone", value: phone }, { key: "notify_ntfy_topic", value: topic }];
+    if (key) rows.push({ key: "notify_wa_apikey", value: key });
+    for (const r of rows) await db.from("admin_settings").upsert({ ...r, updated_at: new Date().toISOString() });
+    return json(req, 200, { ok: true });
+  }
+  if (b.action === "admin_notify_test") {
+    const { data } = await db.from("admin_settings").select("value").eq("key", "notify_secret").maybeSingle();
+    if (!data) return fail(req, 500, "server", "الإشعارات غير مفعّلة في الخادم.");
+    try {
+      const res = await fetch(`${SB_URL}/functions/v1/notify`, { method: "POST", headers: { "Content-Type": "application/json", "x-notify-secret": data.value }, body: JSON.stringify({ event: "test", record: {} }), signal: AbortSignal.timeout(20000) });
+      const j = await res.json().catch(() => ({}));
+      return json(req, 200, { ok: true, result: j });
+    } catch (e) { return fail(req, 502, "notify_down", "ما قدرنا نوصل لخدمة الإشعارات."); }
+  }
   return fail(req, 400, "bad_action", "طلب غير معروف.");
 }
 
@@ -212,7 +257,7 @@ Deno.serve(async (req) => {
       case "send": return await handleSend(req, b);
       case "verify": return await handleVerify(req, b);
       case "status": return await handleStatus(req, b);
-      case "admin_list": case "admin_code": return await handleAdmin(req, b);
+      case "admin_list": case "admin_code": case "admin_notify_get": case "admin_notify_save": case "admin_notify_test": return await handleAdmin(req, b);
       case "me": {
         const s = await sessionUser(req);
         if (!s) return fail(req, 401, "no_session", "انتهت الجلسة. سجّل دخولك مرة ثانية.");
