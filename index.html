@@ -82,6 +82,12 @@ a.btn{text-decoration:none;display:flex!important;gap:6px;align-items:center;jus
 .rent .acts{display:flex;gap:8px}
 .rent .acts .btn{flex:1;min-height:40px}
 .eq-link{display:flex;gap:10px;align-items:center;padding:12px 14px}
+.order-loc{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:var(--ground)}
+.order-loc .ib{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--palm-soft);color:var(--palm);flex:none}
+.order-loc b{display:block;font-size:13.5px}
+.order-loc .sub{display:block;font-size:12px}
+.order-loc .btn{min-height:36px;padding:0 12px;flex:none;text-decoration:none;display:flex;align-items:center}
+.map-link{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:700;color:var(--palm);text-decoration:none;margin-top:2px}
 /* direct chat */
 #s-dm{display:flex;flex-direction:column}
 #s-dm[hidden]{display:none}
@@ -2455,6 +2461,7 @@ $("#payBtn").onclick = ()=>{
     b.textContent="ادفع وأكّد الطلب"; b.disabled=false;
     const l=current, o=orderInfo(), fee=delivFee();
     const ord = {no:"IST-"+(seq++), name:l.name, art:l.art, qtyTxt:o.qtyTxt, total:o.sub+fee+codFee(), cod:payMethod==="cod", deliv:deliv==="deliv", cold:deliv==="deliv"&&!!cold, step:2, pre:o.pre, kind:l.type};
+    if (ord.deliv) ord.loc = curLoc();
     orders.unshift(ord); dbSaveOrder(ord, l);
     $("#sTitle").textContent = l.type==="produce" ? (o.pre?"تم الحجز المسبق":"تم الطلب بنجاح") : "تم الحجز بنجاح";
     $("#sSub").textContent = ord.deliv ? "أرسلنا الطلب للبائع، وبنعيّن لك مندوب توصيل قريب." : "أرسلنا التفاصيل للبائع، وتقدر تتابع الطلب من طلباتي.";
@@ -2478,6 +2485,7 @@ function renderOrders(){
       : (done && o.rated ? `<div class="banner-ok">${icon("i-check")}<div>تم تأكيد الاستلام · تقييمك ${o.rated.toFixed(1)} من 5 · تحوّل المبلغ للبائع</div></div>` : "");
     return `<div class="card order-card"><div class="order-head"><span class="sub">${o.no}</span>${pill}</div>
       <div style="display:flex;gap:12px;align-items:center"><div class="thumb" style="width:64px;height:64px;border-radius:12px;flex:none;overflow:hidden">${picN(o.name,o.art)}</div><div style="flex:1;min-width:0"><b>${o.name}</b><div class="sub">${o.qtyTxt}</div><span class="price">${omr(o.total)}</span></div></div>
+      ${o.deliv && o.loc ? orderLocHTML(o.loc) : ""}
       <div class="stage-track" style="padding:0">${track}</div>${driver}${receive}</div>`;
   }).join("");
 }
@@ -2784,6 +2792,7 @@ $("#cartPay").onclick = ()=>{
       const first = gr.items[0].l;
       const ord = {no:"IST-"+(seq++), name:first.name, art:first.art, qtyTxt: gr.items.map(x=>`${x.l.name} ${qTxt(x.l,x.q)}`).join(" + "), total:sub+f, deliv:cartDeliv==="deliv", cold:gr.items.some(x=>x.l.type==="produce"&&FR[x.l.fruit].cold)&&cartDeliv==="deliv", step:2, pre:false, kind:first.type};
       if (gr.items.length>1) ord.name = `${first.name} + ${gr.items.length-1} ${gr.items.length-1===1?"منتج":"منتجات"}`;
+      if (ord.deliv) ord.loc = curLoc();
       orders.unshift(ord); dbSaveOrder(ord, first); grand += ord.total; nos.push(ord.no);
       gr.items.forEach(x=>{ if (x.l.type==="produce") x.l.sold += x.q; });
     });
@@ -2894,7 +2903,7 @@ function dbStatus(ok){ dbOk = ok; const el=$("#dbState"); if (el) el.innerHTML =
 
 /* row <-> app object */
 const orderRow = (o, l) => ({no:o.no, device:DEV, buyer:"مشتري استطني", seller: l ? sellerOf(l) : (o.seller||""), item:o.name, kind:o.kind, qty_txt:o.qtyTxt, total:+o.total.toFixed(3), delivery:!!o.deliv, cold:!!o.cold, cod:!!o.cod, step:o.step, art:o.art, gov: l ? l.gov : null, lat: o.deliv ? buyerLoc.lat : null, lng: o.deliv ? buyerLoc.lng : null, address: o.deliv ? locTxt() + ((document.getElementById('aNote')||{}).value ? ' · '+document.getElementById('aNote').value : '') : null});
-const rowOrder = r => ({no:r.no, name:r.item, art:r.art||["crate","#B8323A"], qtyTxt:r.qty_txt, total:+r.total, deliv:r.delivery, cold:r.cold, cod:r.cod, step:r.step, pre:false, kind:r.kind, rated:r.rated?+r.rated:undefined, seller:r.seller, db:true});
+const rowOrder = r => ({loc: r.lat!=null ? {lat:+r.lat, lng:+r.lng, txt:(r.address||'').split(' · ')[0], note:(r.address||'').split(' · ').slice(1).join(' · ')} : null, no:r.no, name:r.item, art:r.art||["crate","#B8323A"], qtyTxt:r.qty_txt, total:+r.total, deliv:r.delivery, cold:r.cold, cod:r.cod, step:r.step, pre:false, kind:r.kind, rated:r.rated?+r.rated:undefined, seller:r.seller, db:true});
 const FRUIT_WORDS = [["رمان","pom"],["مشمش","apr"],["خوخ","peach"],["مانجو","mango"],["امبا","mango"],["ليمون","lime"],["موز","banana"],["فافاي","papaya"],["فيفاي","papaya"],["رطب","rutab"],["تمر","dates"],["نخل","rutab"],["نارجيل","coconut"],["جوز الهند","coconut"]];
 const guessFruit = s => (FRUIT_WORDS.find(([w])=>s.includes(w))||[0,"pom"])[1];
 function rowListing(r){
@@ -2934,7 +2943,7 @@ let incoming = [];
 function renderIncoming(){
   const box = $("#dbIncoming"); if (!box) return;
   const list = incoming.filter(r=>r.step<4).slice(0,6);
-  box.innerHTML = list.length ? list.map(r=>`<div class="notif"><span class="ib">${icon("i-bag")}</span><div style="flex:1;min-width:0"><b>${r.item}</b><span class="t">${r.qty_txt} · ${omr(+r.total)}${r.delivery?(r.cold?" · توصيل مبرد":" · توصيل"):" · استلام"}</span><small>${r.no} · ${new Date(r.created_at).toLocaleString("ar-OM",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</small></div>${r.step>=3?`<span class="vbadge">مقبول</span>`:`<button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-dbacc="${r.no}">اقبل</button>`}</div>`).join("")
+  box.innerHTML = list.length ? list.map(r=>`<div class="notif"><span class="ib">${icon("i-bag")}</span><div style="flex:1;min-width:0"><b>${r.item}</b><span class="t">${r.qty_txt} · ${omr(+r.total)}${r.delivery?(r.cold?" · توصيل مبرد":" · توصيل"):" · استلام"}</span>${r.delivery && r.lat!=null ? `<a class="map-link" href="${gmap(r.lat,r.lng)}" target="_blank" rel="noopener">${icon("i-pin","ic sm")}${(r.address||"").split(" · ")[0]} · افتح الموقع</a>` : ""}<small>${r.no} · ${new Date(r.created_at).toLocaleString("ar-OM",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</small></div>${r.step>=3?`<span class="vbadge">مقبول</span>`:`<button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-dbacc="${r.no}">اقبل</button>`}</div>`).join("")
     : `<p class="sub" style="padding:4px 14px 14px;margin:0">ما فيه طلبات جديدة. أي طلب ينحفظ من التطبيق بيطلع هنا.</p>`;
 }
 document.addEventListener("click", e=>{
@@ -3111,6 +3120,16 @@ $("#ebOk").onclick = ()=>{
 };
 async function dbLoadRentals(){ try { const rs = await DB.select("rentals",{device:DEV}); rs.slice().reverse().forEach(x=>{ if(!rentals.some(r=>r.no===x.no)) rentals.unshift({no:x.no, item:x.item, eq:equip.findIndex(e=>e.n===x.item), owner:x.owner, wil:x.wil, days:x.days, start:x.start_date, price:+x.price_day, deliv:x.delivery, total:+x.total, deposit:+x.deposit, status:x.status, loc:x.address}); }); rs.forEach(x=>{ const n=+String(x.no).split("-")[1]; if(n>=rseq) rseq=n+1; }); renderRentals(); } catch(e){ console.warn("rentals:", e.message); } }
 renderRentals(); updLocLabels(); dbLoadRentals();
+
+
+/* order delivery location */
+const gmap = (lat,lng) => `https://www.google.com/maps?q=${(+lat).toFixed(6)},${(+lng).toFixed(6)}`;
+function curLoc(){ const note = ($("#aNote")||{}).value || ""; return {lat:buyerLoc.lat, lng:buyerLoc.lng, txt:locTxt(), note: note.trim()}; }
+function orderLocHTML(L0){
+  return `<div class="order-loc"><span class="ib">${icon("i-pin")}</span><div style="flex:1;min-width:0"><b>التوصيل إلى ${L0.txt}</b>${L0.note?`<span class="sub">${L0.note}</span>`:""}<small dir="ltr" class="sub">${(+L0.lat).toFixed(4)}, ${(+L0.lng).toFixed(4)}</small></div><a class="btn btn-ghost" href="${gmap(L0.lat,L0.lng)}" target="_blank" rel="noopener">الخريطة</a></div>`;
+}
+orders.forEach(o=>{ if (o.deliv && !o.loc) o.loc = {lat:23.600, lng:58.170, txt:"الخوض، مسقط", note:"قرب جامع السلطان قابوس، بيت رقم 14"}; });
+try { renderOrders(); } catch(e){}
 
 /* ===== direct chat with owners / lessors (saved in the database) ===== */
 const threads = {};   // peer -> {peer, ctx:{name, sub, thumb}, kind, msgs:[{t, me, at}]}
