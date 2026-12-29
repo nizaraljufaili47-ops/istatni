@@ -860,14 +860,15 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
             <p class="note" style="margin:6px 0 0"><svg class="ic sm"><use href="#i-shield"/></svg>يتحوّل المبلغ لحسابك بعد ما يستلم المشتري ويقيّم الطلب.</p>
           </div>
           <div class="card" style="padding:0;overflow:hidden">
-            <div style="padding:12px 14px 4px"><b>طلبات جديدة</b></div>
+            <div style="padding:12px 14px 4px;display:flex;justify-content:space-between;align-items:center"><b>طلبات جديدة</b><span class="sub" style="font-size:11.5px">من قاعدة البيانات</span></div>
+            <div id="dbIncoming"></div>
             <div class="notif"><span class="ib"><svg class="ic"><use href="#i-bag"/></svg></span><div style="flex:1"><b>رمان الجبل الأخضر · 8 كجم</b><span class="t">حمد السيابي، مسقط · توصيل مبرد · 20.000 ر.ع</span></div><button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-acc>اقبل</button></div>
             <div class="notif"><span class="ib"><svg class="ic"><use href="#i-bag"/></svg></span><div style="flex:1"><b>رمان الجبل الأخضر · 3 كجم</b><span class="t">مريم الكندية، نزوى · استلام من المزرعة · 7.500 ر.ع</span></div><button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-acc>اقبل</button></div>
           </div>
           <button class="card promo" data-go="s-drivers"><span class="ib"><svg class="ic"><use href="#i-truck"/></svg></span><span style="flex:1"><b>تحتاج توصيل؟</b><span>تواصل مع مندوبين مسجلين قريبين منك</span></span></button>
           <div class="section-head"><h3>أضف إعلاناً جديداً</h3></div>
           <div class="seg" id="ownType"><button class="on" data-o="produce">ثمار بالكيلو</button><button data-o="tree">شجرة للإيجار</button><button data-o="land">أرض</button><button data-o="nursery">شتلات</button></div>
-          <label class="upload"><input type="file" accept="image/*" multiple hidden><svg class="ic"><use href="#i-camera"/></svg><span>أضف صوراً (حتى 6 صور)</span></label>
+          <label class="upload" id="ownPhotoLbl"><input type="file" accept="image/*" id="ownPhotoIn" hidden><svg class="ic"><use href="#i-camera"/></svg><span>أضف صوراً (حتى 6 صور)</span></label>
           <div class="field"><label for="o1">العنوان</label><input class="input" id="o1" value="رمان الجبل الأخضر"></div>
           <div class="two">
             <div class="field"><label for="o2">المحافظة</label><select class="input" id="o2"></select></div>
@@ -889,7 +890,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
           </div>
           <label class="check-row" id="oAucRow"><input type="checkbox" id="oAuc" checked><span style="flex:1">إذا تبقت كمية آخر الموسم، اعرضها في المزاد تلقائياً</span></label>
           <label class="check-row"><input type="checkbox" id="oDeliv" checked><span style="flex:1">أوفّر توصيل عند الطلب (عادي أو مبرد)</span></label>
-          <button class="btn btn-primary" data-toast="تم إرسال الإعلان للمراجعة">انشر الإعلان</button>
+          <button class="btn btn-primary" id="oPublish">انشر الإعلان</button>
           <div class="card">
             <button class="menu-row" data-go="s-promote"><svg class="ic"><use href="#i-star"/></svg><span class="grow">روّج إعلانك داخل التطبيق</span><span class="spons">جديد</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-drivers"><svg class="ic"><use href="#i-truck"/></svg><span class="grow">المندوبين المتاحين</span><span class="count-badge" id="drvCountMenu"></span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
@@ -934,6 +935,7 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
             <button class="menu-row" data-go="s-auction"><svg class="ic"><use href="#i-gavel"/></svg><span class="grow">مزاد آخر الموسم</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-toast="العنوان المحفوظ: الخوض، مسقط"><svg class="ic"><use href="#i-pin"/></svg><span class="grow">عناويني</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-favs"><svg class="ic"><use href="#i-heart"/></svg><span class="grow">المفضلة</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
+            <div class="menu-row" style="cursor:default"><svg class="ic"><use href="#i-shield"/></svg><span class="grow">قاعدة البيانات</span><span class="sub" id="dbState" style="font-size:12.5px">…</span></div>
             <button class="menu-row" data-go="s-chat"><svg class="ic"><use href="#i-chat"/></svg><span class="grow">الدعم والمساعدة</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
             <button class="menu-row" data-go="s-splash"><svg class="ic"><use href="#i-out"/></svg><span class="grow">تسجيل الخروج</span><svg class="ic sm" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button>
           </div>
@@ -1655,7 +1657,7 @@ $("#payBtn").onclick = ()=>{
     b.textContent="ادفع وأكّد الطلب"; b.disabled=false;
     const l=current, o=orderInfo(), fee=delivFee();
     const ord = {no:"IST-"+(seq++), name:l.name, art:l.art, qtyTxt:o.qtyTxt, total:o.sub+fee+codFee(), cod:payMethod==="cod", deliv:deliv==="deliv", cold:deliv==="deliv"&&!!cold, step:2, pre:o.pre, kind:l.type};
-    orders.unshift(ord);
+    orders.unshift(ord); dbSaveOrder(ord, l);
     $("#sTitle").textContent = l.type==="produce" ? (o.pre?"تم الحجز المسبق":"تم الطلب بنجاح") : "تم الحجز بنجاح";
     $("#sSub").textContent = ord.deliv ? "أرسلنا الطلب للبائع، وبنعيّن لك مندوب توصيل قريب." : "أرسلنا التفاصيل للبائع، وتقدر تتابع الطلب من طلباتي.";
     $("#ticket").innerHTML = `<div class="sum-row"><span>رقم الطلب</span><b>${ord.no}</b></div><div class="sum-row"><span>الطلب</span><b>${l.name}</b></div><div class="sum-row"><span>التفاصيل</span><b>${o.qtyTxt.replace("المدة: ","")}</b></div><div class="sum-row"><span>الاستلام</span><b>${ord.deliv?(ord.cold?"توصيل مبرد":"توصيل عادي"):"استلام من المزرعة"}</b></div><div class="sum-row"><span>المبلغ</span><b>${omr(ord.total)}</b></div>`;
@@ -1804,7 +1806,7 @@ function renderStars(){
 }
 $$("#rvWeight button").forEach(b=>b.onclick=()=>{ $$("#rvWeight button").forEach(x=>x.classList.remove("on")); b.classList.add("on"); });
 $("#rvOk").onclick = ()=>{
-  const o = orders[rvIdx]; o.step = 4; o.rated = (rv.quality+rv.fresh+rv.pack)/3;
+  const o = orders[rvIdx]; o.step = 4; o.rated = (rv.quality+rv.fresh+rv.pack)/3; dbRate(o, rv);
   toast("تم تأكيد الاستلام وتحويل المبلغ للبائع"); back(); renderOrders();
 };
 $("#rvIssue").onclick = ()=> toast("فتحنا بلاغ، والمبلغ يبقى محجوز لين نراجع الصور");
@@ -1964,7 +1966,7 @@ document.addEventListener("click", e=>{
   const q = e.target.closest("[data-cq]"); if (q){ const c=cart.find(x=>x.id==q.dataset.cq), l=byId(c.id); c.q=Math.max(1,Math.min(maxQ(l), c.q + +q.dataset.d)); renderCart(); return; }
   const r = e.target.closest("[data-crm]"); if (r){ const i=cart.findIndex(x=>x.id==r.dataset.crm); cart.splice(i,1); updCartBadge(); renderCart(); return; }
   const d = e.target.closest("[data-cd]"); if (d){ cartDeliv=d.dataset.cd; renderCart(); return; }
-  const fv = e.target.closest("[data-fav]"); if (fv){ const id=current.id; if (favs.has(id)){ favs.delete(id); toast("انحذف من المفضلة"); } else { favs.add(id); toast("انحفظ في المفضلة"); } fv.outerHTML = favBtnHTML(); updFavCount(); return; }
+  const fv = e.target.closest("[data-fav]"); if (fv){ const id=current.id; if (favs.has(id)){ favs.delete(id); dbFav(id,false); toast("انحذف من المفضلة"); } else { favs.add(id); dbFav(id,true); toast("انحفظ في المفضلة"); } fv.outerHTML = favBtnHTML(); updFavCount(); return; }
   const sl = e.target.closest("[data-seller]"); if (sl && !e.target.closest("[data-go]")){ openSeller(sl.dataset.seller || current && sellerOf(current)); return; }
   const nt = e.target.closest("[data-nt]"); if (nt){ const n=notifs[+nt.dataset.nt]; n.read=true; updNotifDot(); if (n.open) openListing(n.open); else go(n.go); return; }
 }, true);
@@ -1978,7 +1980,7 @@ $("#cartPay").onclick = ()=>{
       const first = gr.items[0].l;
       const ord = {no:"IST-"+(seq++), name:first.name, art:first.art, qtyTxt: gr.items.map(x=>`${x.l.name} ${qTxt(x.l,x.q)}`).join(" + "), total:sub+f, deliv:cartDeliv==="deliv", cold:gr.items.some(x=>x.l.type==="produce"&&FR[x.l.fruit].cold)&&cartDeliv==="deliv", step:2, pre:false, kind:first.type};
       if (gr.items.length>1) ord.name = `${first.name} + ${gr.items.length-1} ${gr.items.length-1===1?"منتج":"منتجات"}`;
-      orders.unshift(ord); grand += ord.total; nos.push(ord.no);
+      orders.unshift(ord); dbSaveOrder(ord, first); grand += ord.total; nos.push(ord.no);
       gr.items.forEach(x=>{ if (x.l.type==="produce") x.l.sold += x.q; });
     });
     pushNotif({ic:"i-check", cls:"", t:"تم استلام طلبك", s:`${nos.length} ${nos.length===1?"طلب":"طلبات"} من ${groups.length} ${groups.length===1?"مزرعة":"مزارع"}. المبلغ محجوز لين تستلم.`, go:"s-orders"});
@@ -2042,6 +2044,133 @@ function renderOwnBars(){
   const m = [["يوليو",32],["أغسطس",52],["سبتمبر",76],["أكتوبر",96],["نوفمبر",88],["ديسمبر",68]], mx = 96;
   $("#ownBars").innerHTML = m.map(([n,v],i)=>`<div class="b ${i===m.length-1?"now":""}"><em>${v}</em><i style="height:${Math.round(v/mx*100)}px"></i><span>${n}</span></div>`).join("");
 }
+
+/* ===== database (Supabase, or this device until keys are added) ===== */
+const SUPABASE_URL = "";   // مثال: https://xxxx.supabase.co
+const SUPABASE_KEY = "";   // المفتاح العام (anon / publishable)
+const DB = (()=>{
+  const cloud = !!(SUPABASE_URL && SUPABASE_KEY);
+  const base = SUPABASE_URL.replace(/\/$/,"") + "/rest/v1/";
+  const hdr = () => { const h = {"apikey":SUPABASE_KEY, "Content-Type":"application/json"}; if (SUPABASE_KEY.startsWith("eyJ")) h.Authorization = "Bearer "+SUPABASE_KEY; return h; };
+  const qs = m => Object.entries(m||{}).map(([k,v])=>`${encodeURIComponent(k)}=eq.${encodeURIComponent(v)}`).join("&");
+  const LK = t => "istatni_db_"+t;
+  const lget = t => { try { return JSON.parse(localStorage.getItem(LK(t))||"[]"); } catch(e){ return []; } };
+  const lset = (t,a) => { try { localStorage.setItem(LK(t), JSON.stringify(a)); } catch(e){} };
+  const match = (r,m) => Object.entries(m||{}).every(([k,v])=>String(r[k])===String(v));
+  async function req(method, path, body, prefer){
+    const h = hdr(); if (prefer) h.Prefer = prefer;
+    const r = await fetch(base+path, {method, headers:h, body: body?JSON.stringify(body):undefined});
+    if (!r.ok) throw new Error(method+" "+path+" → "+r.status+" "+(await r.text()).slice(0,200));
+    return r.status===204 ? [] : r.json();
+  }
+  return {
+    cloud,
+    async select(t, m, order="created_at.desc", limit=200){
+      if (cloud) return req("GET", `${t}?select=*${m?"&"+qs(m):""}&order=${order}&limit=${limit}`);
+      return lget(t).filter(r=>match(r,m)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,limit);
+    },
+    async insert(t, row){
+      if (cloud) return (await req("POST", t, row, "return=representation"))[0];
+      const a = lget(t); const r = {id: (a.reduce((m,x)=>Math.max(m,x.id||0),0)+1), created_at:new Date().toISOString(), ...row}; a.push(r); lset(t,a); return r;
+    },
+    async update(t, m, patch){
+      if (cloud) return req("PATCH", `${t}?${qs(m)}`, patch, "return=minimal");
+      lset(t, lget(t).map(r=>match(r,m)?{...r,...patch}:r));
+    },
+    async remove(t, m){
+      if (cloud) return req("DELETE", `${t}?${qs(m)}`);
+      lset(t, lget(t).filter(r=>!match(r,m)));
+    }
+  };
+})();
+const DEV = (()=>{ try { let d=localStorage.getItem("istatni_device"); if(!d){ d="dev-"+Math.random().toString(36).slice(2,10); localStorage.setItem("istatni_device",d);} return d; } catch(e){ return "dev-demo"; } })();
+const dbSafe = p => p.catch(e=>{ console.warn("DB:", e.message); dbStatus(false); });
+let dbOk = true;
+function dbStatus(ok){ dbOk = ok; const el=$("#dbState"); if (el) el.innerHTML = !ok ? "غير متصلة · تحقق من الإنترنت" : DB.cloud ? "متصلة · Supabase" : "محلية · محفوظة على هذا الجهاز"; }
+
+/* row <-> app object */
+const orderRow = (o, l) => ({no:o.no, device:DEV, buyer:"مشتري استطني", seller: l ? sellerOf(l) : (o.seller||""), item:o.name, kind:o.kind, qty_txt:o.qtyTxt, total:+o.total.toFixed(3), delivery:!!o.deliv, cold:!!o.cold, cod:!!o.cod, step:o.step, art:o.art, gov: l ? l.gov : null});
+const rowOrder = r => ({no:r.no, name:r.item, art:r.art||["crate","#B8323A"], qtyTxt:r.qty_txt, total:+r.total, deliv:r.delivery, cold:r.cold, cod:r.cod, step:r.step, pre:false, kind:r.kind, rated:r.rated?+r.rated:undefined, seller:r.seller, db:true});
+const FRUIT_WORDS = [["رمان","pom"],["مشمش","apr"],["خوخ","peach"],["مانجو","mango"],["امبا","mango"],["ليمون","lime"],["موز","banana"],["فافاي","papaya"],["فيفاي","papaya"],["رطب","rutab"],["تمر","dates"],["نخل","rutab"],["نارجيل","coconut"],["جوز الهند","coconut"]];
+const guessFruit = s => (FRUIT_WORDS.find(([w])=>s.includes(w))||[0,"pom"])[1];
+function rowListing(r){
+  const id = 100000 + r.id, fruit = FR[r.fruit] ? r.fruit : "pom", c = FR[fruit].c, price = +r.price;
+  const b = {id, db:true, name:r.name, gov:r.gov, wil:r.wil, owner:r.owner, fruit, rate:5.0, rev:0, created_at:r.created_at};
+  if (r.photo) PHOTOS[id] = r.photo;
+  if (r.type==="produce") return {...b, type:"produce", pkg:price, stock:+r.stock, sold:0, art:["crate",c]};
+  if (r.type==="nursery") return {...b, type:"nursery", nk:null, nursery:r.owner, price, unit:"شتلة", stock:+r.stock, age:"سنة", fruitIn:"حسب الصنف", kind:"شتلة", suits:[govName(r.gov)], art:["pot",c]};
+  if (r.type==="tree") return {...b, type:"tree", price, unit:"الموسم", yieldKg:+r.yield_kg||0, yieldTxt:"حسب الموسم", age:"—", water:"—", art:[fruit==="rutab"||fruit==="dates"?"palm":"tree", c]};
+  return {...b, type:"land", price, unit:"الشهر", size:r.size||"—", soil:"—", water:"—", feat:["إعلان جديد من البائع"], art:["land"]};
+}
+function refreshLists(){
+  try { $("#nowStrip").innerHTML = listings.filter(l=>l.type==="produce" && inSeason(l.fruit)).slice(0,6).map(featCard).join(""); } catch(e){}
+  try { renderExplore(); } catch(e){}
+  try { renderOrders(); } catch(e){}
+  updFavCount();
+}
+
+/* load everything at start */
+async function dbLoad(){
+  try {
+    const [ls, os, fs, all] = await Promise.all([
+      DB.select("listings"), DB.select("orders", {device:DEV}), DB.select("favorites", {device:DEV}), DB.select("orders", null, "created_at.desc", 500)
+    ]);
+    ls.reverse().forEach(r=>{ if (!listings.some(l=>l.id===100000+r.id)) listings.unshift(rowListing(r)); });
+    os.slice().reverse().forEach(r=>{ if (!orders.some(o=>o.no===r.no)) orders.unshift(rowOrder(r)); });
+    if (fs.length || localStorage.getItem("istatni_favs_init")) { favs.clear(); fs.forEach(f=>favs.add(+f.listing_id)); }
+    else { try { localStorage.setItem("istatni_favs_init","1"); } catch(e){} [...favs].forEach(id=>dbSafe(DB.insert("favorites",{device:DEV, listing_id:id}))); }
+    seq = Math.max(seq, 2611 + all.length);
+    incoming = all;
+    dbStatus(true); refreshLists(); renderIncoming();
+  } catch(e){ console.warn("DB load:", e.message); dbStatus(false); }
+}
+
+/* seller side: real incoming orders from every device */
+let incoming = [];
+function renderIncoming(){
+  const box = $("#dbIncoming"); if (!box) return;
+  const list = incoming.filter(r=>r.step<4).slice(0,6);
+  box.innerHTML = list.length ? list.map(r=>`<div class="notif"><span class="ib">${icon("i-bag")}</span><div style="flex:1;min-width:0"><b>${r.item}</b><span class="t">${r.qty_txt} · ${omr(+r.total)}${r.delivery?(r.cold?" · توصيل مبرد":" · توصيل"):" · استلام"}</span><small>${r.no} · ${new Date(r.created_at).toLocaleString("ar-OM",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</small></div>${r.step>=3?`<span class="vbadge">مقبول</span>`:`<button class="btn btn-primary" style="min-height:38px;padding:0 14px" data-dbacc="${r.no}">اقبل</button>`}</div>`).join("")
+    : `<p class="sub" style="padding:4px 14px 14px;margin:0">ما فيه طلبات جديدة. أي طلب ينحفظ من التطبيق بيطلع هنا.</p>`;
+}
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-dbacc]"); if (!b) return;
+  const no = b.dataset.dbacc; const r = incoming.find(x=>x.no===no); if (r) r.step = 3;
+  const o = orders.find(x=>x.no===no); if (o) o.step = 3;
+  dbSafe(DB.update("orders", {no}, {step:3}));
+  toast("قبلت الطلب "+no+"، وانحفظ في قاعدة البيانات"); renderIncoming();
+});
+
+/* save hooks */
+function dbSaveOrder(o, l){ incoming.unshift({...orderRow(o,l), created_at:new Date().toISOString()}); dbSafe(DB.insert("orders", orderRow(o,l))); renderIncoming(); }
+function dbFav(id, on){ dbSafe(on ? DB.insert("favorites",{device:DEV, listing_id:id}) : DB.remove("favorites",{device:DEV, listing_id:id})); }
+function dbRate(o, r){ dbSafe(DB.update("orders",{no:o.no},{step:4, rated:+o.rated.toFixed(2)})); dbSafe(DB.insert("reviews",{order_no:o.no, device:DEV, quality:r.quality, freshness:r.fresh, packing:r.pack, average:+o.rated.toFixed(2)})); }
+
+/* publish a listing (with an optional photo, resized on the phone) */
+let ownPhoto = null;
+function shrinkImage(file){ return new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const s=Math.min(1,640/im.width); const c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s); c.getContext("2d").drawImage(im,0,0,c.width,c.height); res(c.toDataURL("image/jpeg",0.72)); }; im.onerror=()=>res(null); im.src=fr.result; }; fr.onerror=()=>res(null); fr.readAsDataURL(file); }); }
+async function publishListing(){
+  const btn = $("#oPublish");
+  const t = ($("#ownType .on")||{}).dataset?.o || "produce";
+  const name = $("#o1").value.trim(); if (!name){ toast("اكتب عنوان الإعلان"); return; }
+  const kgLike = t==="produce"||t==="nursery";
+  const row = {type:t, name, gov:$("#o2").value, wil:$("#o2b").value.trim()||govName($("#o2").value), owner:HELLO.owner==="سعيد"?"سعيد الريامي":HELLO.owner, fruit:guessFruit(name),
+    price: kgLike ? (parseFloat($("#oPkg").value)||0) : (parseFloat($("#oPrice").value)||0),
+    stock: kgLike ? (parseFloat($("#oKg").value)||0) : 1, yield_kg: t==="tree" ? (parseFloat($("#oYield").value)||0) : null, photo: ownPhoto, device:DEV};
+  if (!row.price){ toast("اكتب السعر"); return; }
+  btn.disabled = true; btn.textContent = "جارٍ النشر…";
+  try {
+    const r = await DB.insert("listings", row);
+    const l = rowListing(r); listings.unshift(l); refreshLists();
+    toast("انحفظ الإعلان في قاعدة البيانات وصار يطلع للمشترين");
+    ownPhoto = null; const up = $("#ownPhotoLbl span"); if (up) up.textContent = "أضف صوراً (حتى 6 صور)";
+  } catch(e){ console.warn(e); dbStatus(false); toast("ما قدرنا نحفظ الإعلان، تحقق من الاتصال"); }
+  btn.disabled = false; btn.textContent = "انشر الإعلان";
+}
+$("#oPublish").onclick = publishListing;
+$("#ownPhotoIn").addEventListener("change", async e=>{ const f=e.target.files[0]; if(!f) return; ownPhoto = await shrinkImage(f); });
+dbStatus(true);
+dbLoad();
 
 /* presenter rail */
 $("#railList").innerHTML = order.map((id,i)=>`<li><button data-id="${id}"><span class="n">${i+1}</span>${$("#"+id).dataset.title}</button></li>`).join("");
