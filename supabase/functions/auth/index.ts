@@ -1,10 +1,10 @@
-// ISTATNI · WhatsApp OTP registration & login (Supabase Edge Function)
-// Secrets needed (Supabase → Edge Functions → Secrets):
-//   WHATSAPP_TOKEN            permanent System User access token (Meta)
-//   WHATSAPP_PHONE_NUMBER_ID  phone-number ID of +968 9633 4545 in WhatsApp Manager
-//   WHATSAPP_TEMPLATE_NAME    approved AUTHENTICATION template with a copy-code button
-// Optional: WHATSAPP_TEMPLATE_LANG (default "ar"), WHATSAPP_API_VERSION (default "v23.0"),
-//           ALLOWED_ORIGINS (comma list), OTP_PEPPER (defaults to the service-role key)
+// ISTATNI · registration & login with a WhatsApp code (Supabase Edge Function "auth")
+// Free flow, no paid template: the user sends a normal WhatsApp message to the business
+// number; the "wa-webhook" function receives it and replies with the 6-digit code as a
+// normal text message inside the customer-service window. This function creates the
+// request, checks the code and manages sessions. It never sends WhatsApp messages itself.
+// Optional secrets: ALLOWED_ORIGINS (comma list), OTP_PEPPER (defaults to the service-role key),
+//                   BUSINESS_WA_NUMBER (default 96896334545)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const OTP_TTL_MIN = 5;          // code expires after 5 minutes
@@ -61,54 +61,12 @@ function normPhone(cc: unknown, num: unknown) {
 }
 const ipOf = (req: Request) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
 
-async function sendWhatsApp(to: string, code: string) {
-  const token = env("WHATSAPP_TOKEN"), pid = env("WHATSAPP_PHONE_NUMBER_ID"), tpl = env("WHATSAPP_TEMPLATE_NAME");
-  if (!token || !pid || !tpl) return { ok: false, kind: "not_configured" };
-  const ver = env("WHATSAPP_API_VERSION", "v23.0"), lang = env("WHATSAPP_TEMPLATE_LANG", "ar");
-  let r: Response;
-  try {
-    r = await fetch(`https://graph.facebook.com/${ver}/${pid}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp", recipient_type: "individual", to, type: "template",
-        template: {
-          name: tpl, language: { code: lang },
-          components: [
-            { type: "body", parameters: [{ type: "text", text: code }] },
-            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] },
-          ],
-        },
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
-  } catch (e) {
-    console.error("whatsapp network", String(e));
-    return { ok: false, kind: "network" };
-  }
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const err = (body as any)?.error ?? {};
-    console.error("whatsapp error", r.status, JSON.stringify(err));
-    const c = Number(err.code);
-    if (c === 190 || c === 10 || c === 200 || r.status === 401) return { ok: false, kind: "auth" };
-    if (c === 132001 || c === 132000 || c === 132012 || c === 132015 || c === 132016) return { ok: false, kind: "template" };
-    if (c === 131026 || c === 131009 || c === 100) return { ok: false, kind: "recipient" };
-    if (c === 130429 || c === 131048 || c === 131056 || c === 80007) return { ok: false, kind: "throttled" };
-    return { ok: false, kind: "unknown" };
-  }
-  return { ok: true, id: (body as any)?.messages?.[0]?.id ?? null };
+const BUSINESS_WA = env("BUSINESS_WA_NUMBER", "96896334545");
+const REQ_TTL_MIN = 15; // time to send the WhatsApp message
+function randomRef() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint8Array(5); crypto.getRandomValues(a);
+  return [...a].map((x) => A[x % A.length]).join("");
 }
-
-const WA_MSG: Record<string, [number, string]> = {
-  not_configured: [503, "خدمة الواتساب ما اكتمل ربطها بعد. حاول لاحقاً."],
-  network: [502, "ما قدرنا نوصل لواتساب الحين. تأكد من الاتصال وحاول مرة ثانية."],
-  auth: [503, "فيه مشكلة في ربط حساب واتساب للأعمال. نحن نشتغل عليها، حاول لاحقاً."],
-  template: [503, "رسالة التحقق ما اعتمدت بعد من واتساب. حاول لاحقاً."],
-  recipient: [400, "ما قدرنا نرسل للرقم هذا. تأكد إن الرقم صحيح وعليه واتساب."],
-  throttled: [429, "فيه ضغط على الإرسال الحين. انتظر دقيقة وحاول مرة ثانية."],
-  unknown: [502, "صار خطأ أثناء إرسال الرمز. حاول مرة ثانية."],
-};
 
 async function handleSend(req: Request, b: any) {
   const phone = normPhone(b.cc ?? "968", b.phone);
@@ -128,23 +86,26 @@ async function handleSend(req: Request, b: any) {
   const { count: ipCount } = await db.from("otp_codes").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", hourAgo);
   if ((ipCount ?? 0) >= MAX_SENDS_IP_H) return fail(req, 429, "too_many_ip", "طلبات كثيرة من نفس الجهاز. حاول بعد ساعة.", { retry_after: 3600 });
 
-  const code = randomCode();
-  const { data: row, error } = await db.from("otp_codes").insert({
-    phone, code_hash: await codeHash(phone, code), full_name: existing ? existing.full_name : name, role, ip,
-    expires_at: new Date(Date.now() + OTP_TTL_MIN * 60e3).toISOString(),
-  }).select("id").single();
-  if (error) { console.error("otp insert", error.message); return fail(req, 500, "server", "صار خطأ في الخادم. حاول مرة ثانية."); }
-
-  const wa = await sendWhatsApp(phone, code);
-  if (!wa.ok) {
-    await db.from("otp_codes").delete().eq("id", row.id); // a failed send must not block the user
-    const [st, msg] = WA_MSG[wa.kind as string] ?? WA_MSG.unknown;
-    return fail(req, st, "whatsapp_" + wa.kind, msg);
-  }
-  return json(req, 200, {
-    ok: true, phone_masked: "+" + phone.slice(0, 3) + " " + "•".repeat(Math.max(0, phone.length - 7)) + " " + phone.slice(-4),
-    existing: !!existing, expires_in: OTP_TTL_MIN * 60, resend_in: RESEND_COOLDOWN_S,
+  const ref = randomRef();
+  const { error } = await db.from("otp_codes").insert({
+    phone, ref, code_hash: null, full_name: existing ? existing.full_name : name, role, ip,
+    expires_at: new Date(Date.now() + REQ_TTL_MIN * 60e3).toISOString(),
   });
+  if (error) { console.error("otp insert", error.message); return fail(req, 500, "server", "صار خطأ في الخادم. حاول مرة ثانية."); }
+  return json(req, 200, {
+    ok: true, ref, wa_number: BUSINESS_WA, wa_text: `أبغى رمز التحقق لاستطني #${ref}`,
+    phone_masked: "+" + phone.slice(0, 3) + " " + "•".repeat(Math.max(0, phone.length - 7)) + " " + phone.slice(-4),
+    existing: !!existing, request_expires_in: REQ_TTL_MIN * 60, code_expires_in: OTP_TTL_MIN * 60, resend_in: RESEND_COOLDOWN_S,
+  });
+}
+
+async function handleStatus(req: Request, b: any) {
+  const phone = normPhone(b.cc ?? "968", b.phone), ref = String(b.ref ?? "").toUpperCase();
+  if (!phone || !/^[A-Z2-9]{5}$/.test(ref)) return fail(req, 400, "bad_request", "طلب غير صالح.");
+  const { data: r } = await db.from("otp_codes").select("code_sent_at, expires_at, code_sends").eq("phone", phone).eq("ref", ref).maybeSingle();
+  if (!r) return fail(req, 404, "no_request", "ما لقينا الطلب. ابدأ من جديد.");
+  return json(req, 200, { ok: true, code_sent: !!r.code_sent_at, sends: r.code_sends,
+    expires_in: Math.max(0, Math.floor((new Date(r.expires_at).getTime() - Date.now()) / 1000)) });
 }
 
 async function handleVerify(req: Request, b: any) {
@@ -153,8 +114,8 @@ async function handleVerify(req: Request, b: any) {
   if (!phone) return fail(req, 400, "bad_phone", "رقم الهاتف غير صحيح.");
   if (code.length !== 6) return fail(req, 400, "bad_code", "اكتب الرمز كامل (6 أرقام).");
   const { data: otp } = await db.from("otp_codes").select("*").eq("phone", phone).is("consumed_at", null)
-    .order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (!otp) return fail(req, 400, "no_code", "ما فيه رمز فعّال لهذا الرقم. اطلب رمز جديد.");
+    .not("code_hash", "is", null).order("code_sent_at", { ascending: false }).limit(1).maybeSingle();
+  if (!otp) return fail(req, 400, "no_code", "ما وصلنا طلبك على واتساب للحين. أرسل الرسالة من واتساب، وبيوصلك الرمز.");
   if (new Date(otp.expires_at).getTime() < Date.now()) return fail(req, 400, "expired", "انتهت صلاحية الرمز (5 دقائق). اطلب رمز جديد.");
   if (otp.attempts >= MAX_ATTEMPTS) return fail(req, 429, "locked", "تجاوزت عدد المحاولات. اطلب رمز جديد.");
 
@@ -204,6 +165,7 @@ Deno.serve(async (req) => {
     switch (b.action) {
       case "send": return await handleSend(req, b);
       case "verify": return await handleVerify(req, b);
+      case "status": return await handleStatus(req, b);
       case "me": {
         const s = await sessionUser(req);
         if (!s) return fail(req, 401, "no_session", "انتهت الجلسة. سجّل دخولك مرة ثانية.");

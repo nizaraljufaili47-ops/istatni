@@ -119,6 +119,17 @@ a.btn{text-decoration:none;display:flex!important;gap:6px;align-items:center;jus
 .thread .avatar{width:44px;height:44px;flex:none}
 .thread .t{font-size:13px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* registration + WhatsApp OTP */
+#otpTo,#wPhone,.ltr-num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+.wa-step{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.wa-step.done{border-color:#BFE3CC;background:#F2FAF5}
+.wa-num{display:flex;gap:10px;align-items:center}
+.wa-num > span{width:28px;height:28px;border-radius:50%;background:var(--palm);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+.wa-num b{display:block;font-size:14.5px}
+.wa-num small{display:block;font-size:12px}
+.wa-wait{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+.wa-wait.ok{color:#1F7A45;font-weight:700}
+.dot-pulse{width:9px;height:9px;border-radius:50%;background:#1F9D55;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .auth-pad{display:flex;flex-direction:column;gap:16px}
 .auth-steps{display:flex;gap:6px;justify-content:center}
 .auth-steps span{width:26px;height:5px;border-radius:5px;background:var(--line);transition:background .3s}
@@ -1418,8 +1429,14 @@ textarea.input{padding:12px 14px;min-height:84px;resize:none}
           <div class="auth-steps" aria-hidden="true"><span class="on"></span><span class="on"></span><span></span></div>
           <div class="otp-hero"><span class="wa-badge"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" fill="currentColor" stroke="none"/></svg></span>
             <h2 class="t-display" style="font-size:24px;color:var(--navy);margin:0">تحقق من رقمك</h2>
-            <p class="sub" style="margin:0">أرسلنا رمز من 6 أرقام على واتساب إلى<br><b dir="ltr" id="otpTo" style="color:var(--ink)"></b></p>
+            <p class="sub" style="margin:0">رقمك: <b dir="ltr" id="otpTo" style="color:var(--ink)"></b></p>
           </div>
+          <div class="wa-step" id="waStep">
+            <div class="wa-num"><span>1</span><div><b>أرسل الرسالة الجاهزة على واتساب</b><small class="sub">من نفس الرقم، إلى رقم استطني <span class="ltr-num">+968 9633 4545</span></small></div></div>
+            <a class="btn btn-wa" id="waOpen" href="#" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" fill="currentColor" stroke="none"/></svg><span>افتح واتساب وأرسل</span></a>
+            <div class="wa-wait" id="waWait"><i class="dot-pulse"></i><span>ننتظر رسالتك…</span></div>
+          </div>
+          <div class="wa-num"><span>2</span><div><b>اكتب الرمز اللي يوصلك على واتساب</b><small class="sub">6 أرقام</small></div></div>
           <form id="otpForm" novalidate>
             <div class="otp-boxes" id="otpBoxes" dir="ltr">
               <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="الرقم 1"><input inputmode="numeric" maxlength="1" aria-label="الرقم 2"><input inputmode="numeric" maxlength="1" aria-label="الرقم 3"><input inputmode="numeric" maxlength="1" aria-label="الرقم 4"><input inputmode="numeric" maxlength="1" aria-label="الرقم 5"><input inputmode="numeric" maxlength="1" aria-label="الرقم 6">
@@ -3329,19 +3346,37 @@ async function sendCode(isResend){
   showErr(isResend?"#otpErr":"#regErr",""); busy(btn, true, isResend?null:"جارٍ إرسال الرمز…");
   try {
     const j = await authCall({action:"send", name:reg.name, cc:reg.cc, phone:reg.phone, role:reg.role});
-    reg.expAt = Date.now() + j.expires_in*1000; reg.resendAt = Date.now() + j.resend_in*1000;
+    reg.ref = j.ref; reg.codeSent = false; reg.codeTtl = j.code_expires_in;
+    reg.expAt = Date.now() + j.request_expires_in*1000; reg.resendAt = Date.now() + j.resend_in*1000;
+    reg.waLink = `https://wa.me/${j.wa_number}?text=${encodeURIComponent(j.wa_text)}`;
+    $("#waOpen").href = reg.waLink;
     $("#otpTo").textContent = `+${reg.cc} ${reg.phone.replace(/(\d{4})(?=\d)/,"$1 ")}`;
+    $("#waStep").classList.remove("done"); $("#waWait").className = "wa-wait"; $("#waWait").innerHTML = `<i class="dot-pulse"></i><span>ننتظر رسالتك…</span>`;
     otpBoxes().forEach(i=>i.value=""); $("#otpBoxes").classList.remove("bad");
-    if (!isResend) go("s-otp"); else toast("أرسلنا رمز جديد على واتساب");
+    if (!isResend) go("s-otp"); else toast("طلب جديد جاهز، أرسل الرسالة من واتساب");
     if (j.existing) toast("رقمك مسجّل من قبل، الرمز بيدخلك على حسابك");
-    startOtpTimer(); setTimeout(()=>otpBoxes()[0].focus(), 250);
+    startOtpTimer(); pollStatus();
   } catch(e){
     if (e.data && e.data.retry_after && e.data.error==="cooldown" && !isResend && $("#otpTo").textContent){ reg.resendAt = Date.now()+e.data.retry_after*1000; go("s-otp"); startOtpTimer(); }
     showErr(isResend?"#otpErr":"#regErr", e.msg);
   } finally { busy(btn, false, isResend?null:"إرسال رمز التحقق عبر واتساب"); }
 }
 $("#regForm").addEventListener("submit", e=>{ e.preventDefault(); sendCode(false); });
-$("#otpResend").onclick = ()=> sendCode(true);
+$("#otpResend").onclick = ()=>{ if (reg.ref && reg.expAt > Date.now() && !reg.codeSent){ window.open(reg.waLink, "_blank"); reg.resendAt = Date.now()+60000; startOtpTimer(); } else sendCode(true); };
+let pollT = null;
+async function pollStatus(){
+  clearTimeout(pollT);
+  if (!reg.ref || reg.codeSent || $("#s-otp").hidden && stack.at(-1)!=="s-otp") return;
+  try {
+    const j = await authCall({action:"status", cc:reg.cc, phone:reg.phone, ref:reg.ref});
+    if (j.code_sent){
+      reg.codeSent = true; reg.expAt = Date.now() + j.expires_in*1000; reg.resendAt = Date.now() + 60000;
+      $("#waStep").classList.add("done"); $("#waWait").className = "wa-wait ok"; $("#waWait").innerHTML = `${icon("i-check","ic sm")}<span>وصلتنا رسالتك، وأرسلنا لك الرمز على واتساب</span>`;
+      startOtpTimer(); setTimeout(()=>otpBoxes()[0].focus(), 150); return;
+    }
+  } catch(e){ if (e.status===404){ showErr("#otpErr", e.msg); return; } }
+  if (reg.expAt > Date.now()) pollT = setTimeout(pollStatus, 3000);
+}
 
 const otpBoxes = () => $$("#otpBoxes input");
 otpBoxes().forEach((inp,i,all)=>{
@@ -3359,8 +3394,9 @@ function startOtpTimer(){
   clearInterval(reg.timer);
   const tick = ()=>{
     const exp = Math.max(0, Math.ceil((reg.expAt-Date.now())/1000)), rs = Math.max(0, Math.ceil((reg.resendAt-Date.now())/1000));
-    $("#otpExp").innerHTML = exp ? `الرمز صالح لمدة <b>${String(Math.floor(exp/60)).padStart(2,"0")}:${String(exp%60).padStart(2,"0")}</b>` : `<span style="color:#A23A30">انتهت صلاحية الرمز</span>`;
-    const r = $("#otpResend"); if (r.getAttribute("aria-busy")!=="true"){ r.disabled = rs>0; r.textContent = rs>0 ? `إعادة الإرسال بعد ${rs} ث` : "إعادة إرسال الرمز"; }
+    const mm = `<b>${String(Math.floor(exp/60)).padStart(2,"0")}:${String(exp%60).padStart(2,"0")}</b>`;
+    $("#otpExp").innerHTML = !exp ? `<span style="color:#A23A30">${reg.codeSent?"انتهت صلاحية الرمز":"انتهت مدة الطلب"}</span>` : reg.codeSent ? `الرمز صالح لمدة ${mm}` : `الطلب صالح لمدة ${mm}`;
+    const r = $("#otpResend"); if (r.getAttribute("aria-busy")!=="true"){ r.disabled = rs>0; r.textContent = rs>0 ? `ما وصلك؟ أعد الطلب بعد ${rs} ث` : (reg.codeSent ? "أرسل لي رمز جديد" : "ما وصلك؟ أعد الطلب"); }
     if (!exp && !rs) clearInterval(reg.timer);
   };
   tick(); reg.timer = setInterval(tick, 1000);

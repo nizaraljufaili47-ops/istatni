@@ -1,20 +1,33 @@
-# ربط التحقق عبر واتساب (WhatsApp Cloud API)
+# ربط التحقق عبر واتساب (مجاني، رسائل عادية)
 
-الخادم (Supabase Edge Function اسمها `auth`) جاهز. يحتاج 3 قيم من Meta تنحط في:
-**Supabase → Project istatni → Edge Functions → Secrets**
+## كيف يشتغل
+1. المستخدم يكتب اسمه ورقمه ويضغط «إرسال رمز التحقق عبر واتساب».
+2. يفتح واتساب برسالة جاهزة إلى رقم استطني +968 9633 4545، مثل: `أبغى رمز التحقق لاستطني #K7Q2M`، ويضغط إرسال.
+3. Meta يرسل الرسالة لدالة `wa-webhook`، وهي تتأكد إن الرقم المرسل هو نفس الرقم المكتوب، وترد برسالة **نصية عادية** فيها الرمز (6 أرقام، صالح 5 دقائق).
+4. المستخدم يكتب الرمز في التطبيق، ودالة `auth` تتحقق منه وتسوي الحساب والجلسة.
 
-| السر | من وين |
+ما فيه قوالب مدفوعة. الرد يكون داخل نافذة خدمة العملاء (24 ساعة بعد رسالة المستخدم).
+
+## الإعداد في Meta (مرة وحدة)
+1. developers.facebook.com → Create App → Business → أضف منتج WhatsApp.
+2. WhatsApp Manager → أضف رقم +968 9633 4545 وأكّده.
+3. App → WhatsApp → Configuration → Webhook:
+   - Callback URL: `https://utulrazcpteqzmdcsqwq.supabase.co/functions/v1/wa-webhook`
+   - Verify token: نفس قيمة `WA_VERIFY_TOKEN`
+   - Subscribe: `messages`
+4. Business Settings → System users → توكن دائم بصلاحية `whatsapp_business_messaging`.
+
+## الأسرار في Supabase (Edge Functions → Secrets)
+| الاسم | القيمة |
 |---|---|
-| `WHATSAPP_TOKEN` | توكن دائم من System User في Meta Business Settings (صلاحيات whatsapp_business_messaging) |
-| `WHATSAPP_PHONE_NUMBER_ID` | من WhatsApp Manager → Phone numbers → رقم +968 9633 4545 → Phone number ID |
-| `WHATSAPP_TEMPLATE_NAME` | اسم قالب Authentication معتمد فيه زر Copy code (مثلاً `istatni_otp`) |
+| `WHATSAPP_TOKEN` | التوكن الدائم |
+| `WHATSAPP_PHONE_NUMBER_ID` | Phone number ID لرقم استطني |
+| `WA_APP_SECRET` | App settings → Basic → App secret |
+| `WA_VERIFY_TOKEN` | أي نص عشوائي (نفس اللي تكتبه في Meta) |
 
-اختياري: `WHATSAPP_TEMPLATE_LANG` (الافتراضي `ar`)، `WHATSAPP_API_VERSION` (الافتراضي `v23.0`).
-
-## الحماية المطبّقة
-- الرمز 6 أرقام عشوائي، ينحفظ مشفّر (SHA-256 + مفتاح سري)، وينتهي بعد 5 دقائق ويُستخدم مرة وحدة.
-- 60 ثانية بين كل رمزين لنفس الرقم، و5 رموز بالساعة للرقم، و15 بالساعة لنفس الجهاز/IP.
-- 5 محاولات خاطئة لكل رمز، بعدها يلغى.
-- رقم الهاتف فريد في جدول `app_users` (ما فيه تسجيل مكرر؛ الرقم المسجّل يدخل على حسابه).
-- جلسة آمنة: توكن عشوائي 256-bit، ينحفظ مشفّر في `user_sessions`، صالح 30 يوم.
-- التوكنات والأسرار ما تظهر أبداً في الواجهة؛ جداول التسجيل مقفولة عن المفتاح العام.
+## الحماية
+- الرمز عشوائي ومشفّر (SHA-256 + مفتاح سري)، 5 دقائق، استخدام مرة وحدة، 5 محاولات خاطئة كحد أقصى.
+- 60 ثانية بين كل طلبين، 5 طلبات بالساعة للرقم، 15 بالساعة لنفس الجهاز، و3 رموز لكل طلب.
+- الويبهوك يتحقق من توقيع Meta (X-Hub-Signature-256) ويرفض أي طلب بدونه.
+- الرقم فريد (ما فيه تسجيل مكرر)، والجلسة توكن 256-bit مشفّر وصالح 30 يوم.
+- جداول التسجيل مقفولة عن الواجهة، والتوكنات ما تظهر في الكود.
