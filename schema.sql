@@ -52,7 +52,7 @@ create table if not exists favorites (
 -- 4) التقييمات بعد الاستلام
 create table if not exists reviews (
   id          bigint generated always as identity primary key,
-  order_no    text not null references orders(no) on delete cascade,
+  order_no    text not null,             -- رقم الطلب (يشمل طلبات العرض الجاهزة)
   device      text,
   quality     int check (quality between 1 and 5),
   freshness   int check (freshness between 1 and 5),
